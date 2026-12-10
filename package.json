@@ -1,0 +1,47 @@
+{
+  "name": "@deepseek-ai/dsh-client-chat-threads",
+  "description": "Slack-like recursive threads on any AI reply: open independent side-by-side thread panels to the right with inherited prefix context, vibrant color-coded lineage headers, subtree thread counters, and client-side storage.",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "dsh": "^0.2.3-alpha.4"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-chat"
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node --test tests/threads.test.mjs"
+  }
+}

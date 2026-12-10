@@ -1,0 +1,4 @@
+# Chat Threads Web UI Plugin Bundle Patch
+- insert:
+    - id: ui-chat-threads
+      name: '@deepseek-ai/dsh-client-chat-threads'
