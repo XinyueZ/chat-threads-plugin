@@ -46,15 +46,34 @@ window.__ModuleLoader__.load({
     const SNIPPET_MAX_CHARS = 96
 
     /* Vibrant, high-contrast lineage colors (crisp in both light & dark themes) */
+    const COLOR_SWATCHES = [
+      '#3B82F6', '#0EA5E9', '#06B6D4', '#14B8A6',
+      '#10B981', '#22C55E', '#84CC16', '#EAB308',
+      '#F59E0B', '#F97316', '#EF4444', '#F43F5E',
+      '#EC4899', '#D946EF', '#8B5CF6', '#6366F1',
+    ]
+
+    function buildPaletteFromHex(hex, name = 'custom') {
+      return {
+        name,
+        accent: hex,
+        bright: hex,
+        text: '#FFFFFF',
+        soft: `color-mix(in srgb, ${hex} 14%, var(--dsw-alias-bg-base, #ffffff))`,
+        border: `color-mix(in srgb, ${hex} 42%, transparent)`,
+      }
+    }
+
+    /* Vibrant, high-contrast lineage colors (crisp in both light & dark themes) */
     const THREAD_PALETTE = [
-      { name: 'blue',    accent: '#2563EB', bright: '#3B82F6', text: '#FFFFFF', soft: 'color-mix(in srgb, #3B82F6 14%, var(--dsw-alias-bg-base, #ffffff))', border: 'color-mix(in srgb, #3B82F6 42%, transparent)' },
-      { name: 'violet',  accent: '#7C3AED', bright: '#8B5CF6', text: '#FFFFFF', soft: 'color-mix(in srgb, #8B5CF6 14%, var(--dsw-alias-bg-base, #ffffff))', border: 'color-mix(in srgb, #8B5CF6 42%, transparent)' },
-      { name: 'emerald', accent: '#059669', bright: '#10B981', text: '#FFFFFF', soft: 'color-mix(in srgb, #10B981 14%, var(--dsw-alias-bg-base, #ffffff))', border: 'color-mix(in srgb, #10B981 42%, transparent)' },
-      { name: 'amber',   accent: '#D97706', bright: '#F59E0B', text: '#FFFFFF', soft: 'color-mix(in srgb, #F59E0B 15%, var(--dsw-alias-bg-base, #ffffff))', border: 'color-mix(in srgb, #F59E0B 44%, transparent)' },
-      { name: 'rose',    accent: '#E11D48', bright: '#F43F5E', text: '#FFFFFF', soft: 'color-mix(in srgb, #F43F5E 14%, var(--dsw-alias-bg-base, #ffffff))', border: 'color-mix(in srgb, #F43F5E 42%, transparent)' },
-      { name: 'cyan',    accent: '#0891B2', bright: '#06B6D4', text: '#FFFFFF', soft: 'color-mix(in srgb, #06B6D4 14%, var(--dsw-alias-bg-base, #ffffff))', border: 'color-mix(in srgb, #06B6D4 42%, transparent)' },
-      { name: 'orange',  accent: '#EA580C', bright: '#F97316', text: '#FFFFFF', soft: 'color-mix(in srgb, #F97316 15%, var(--dsw-alias-bg-base, #ffffff))', border: 'color-mix(in srgb, #F97316 44%, transparent)' },
-      { name: 'fuchsia', accent: '#C026D3', bright: '#D946EF', text: '#FFFFFF', soft: 'color-mix(in srgb, #D946EF 14%, var(--dsw-alias-bg-base, #ffffff))', border: 'color-mix(in srgb, #D946EF 42%, transparent)' },
+      buildPaletteFromHex('#3B82F6', 'blue'),
+      buildPaletteFromHex('#10B981', 'emerald'),
+      buildPaletteFromHex('#F59E0B', 'amber'),
+      buildPaletteFromHex('#F43F5E', 'rose'),
+      buildPaletteFromHex('#8B5CF6', 'violet'),
+      buildPaletteFromHex('#06B6D4', 'cyan'),
+      buildPaletteFromHex('#F97316', 'orange'),
+      buildPaletteFromHex('#D946EF', 'fuchsia'),
     ]
 
     const LOCALES = {
@@ -74,11 +93,14 @@ window.__ModuleLoader__.load({
         'panel.delete': '删除 Thread',
         'panel.deleteConfirm': '确认删除',
         'panel.deleteConfirmTitle': '再次点击确认删除该 Thread 及其所有子 Thread',
-        'panel.subThreads': '含 {n} 个子线程',
+        'panel.subThreads': '当前 Thread 内包含 {n} 个嵌套子线程',
         'panel.focusMain': '回到主对话流',
         'panel.focusAncestor': '定位或打开 {label}',
         'panel.resize': '拖动调整 Thread 面板宽度',
         'panel.loading': '正在加载 Thread 对话…',
+        'panel.color': '自定义 Thread 颜色',
+        'panel.colorCustom': '自定义',
+        'panel.colorReset': '恢复默认',
         'header.badge': 'Thread · {label}',
         'header.dockRight': '回到主对话并在右侧打开',
         'header.dockRightShort': '右侧展开',
@@ -99,11 +121,14 @@ window.__ModuleLoader__.load({
         'panel.delete': 'Delete thread',
         'panel.deleteConfirm': 'Confirm',
         'panel.deleteConfirmTitle': 'Click again to delete this thread and all nested threads',
-        'panel.subThreads': '{n} nested',
+        'panel.subThreads': 'Contains {n} nested thread(s) inside this thread',
         'panel.focusMain': 'Scroll to main conversation',
         'panel.focusAncestor': 'Focus or open {label}',
         'panel.resize': 'Drag to resize thread panel',
         'panel.loading': 'Loading thread conversation…',
+        'panel.color': 'Customize thread color',
+        'panel.colorCustom': 'Custom',
+        'panel.colorReset': 'Reset',
         'header.badge': 'Thread · {label}',
         'header.dockRight': 'Return to main stream and open in right panel',
         'header.dockRightShort': 'Dock right',
@@ -150,7 +175,9 @@ window.__ModuleLoader__.load({
       `@media (hover: hover) { .dsh-thr-crumb-pill:hover { filter: brightness(1.08); } }`,
       `.dsh-thr-crumb-pill[data-current="true"] { background: var(--pill-accent); color: #FFFFFF; border-color: var(--pill-accent); cursor: default; box-shadow: 0 1px 4px color-mix(in srgb, var(--pill-accent) 35%, transparent); }`,
       `.dsh-thr-header-actions { flex: none; display: flex; align-items: center; gap: 3px; }`,
-      `.dsh-thr-subcount { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--dsh-thr-accent) 18%, transparent); color: var(--dsh-thr-accent); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }`,
+      `.dsh-thr-subcount { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--dsh-thr-accent) 18%, transparent); color: var(--dsh-thr-accent); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: help; }`,
+      `@keyframes dsh-thr-tip-in { from { opacity: 0; transform: translate(-50%, 4px); } to { opacity: 1; transform: translate(-50%, 0); } }`,
+      `.dsh-thr-tooltip { position: fixed; z-index: 10010; transform: translate(-50%, 0); max-width: 240px; padding: 6px 10px; border-radius: var(--dsw-radius-sm, 7px); background: var(--dsw-alias-bg-layer-2, #18181b); color: var(--dsw-alias-label-primary, #f4f4f5); border: 1px solid color-mix(in srgb, var(--dsh-thr-tip-accent, #3B82F6) 45%, var(--dsw-alias-border-l2, rgba(128,128,128,0.3))); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28); font-size: 12px; line-height: 1.4; white-space: nowrap; pointer-events: none; animation: dsh-thr-tip-in 130ms ease-out; }`,
       `.dsh-thr-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: none; border-radius: var(--dsw-radius-sm, 6px); background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; transition: background-color 100ms ease, color 100ms ease; }`,
       `@media (hover: hover) { .dsh-thr-icon-btn:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); } }`,
       `.dsh-thr-icon-btn:focus-visible, .dsh-thr-delete-confirm:focus-visible, .dsh-thr-starter-toggle:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }`,
@@ -188,6 +215,23 @@ window.__ModuleLoader__.load({
       `@media (hover: hover) { .dsh-thr-main-dock-btn:hover { background: color-mix(in srgb, var(--dsh-thr-accent) 24%, var(--dsw-alias-bg-base)); filter: brightness(1.06); } }`,
       `.dsh-thr-main-dock-btn:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }`,
 
+      /* Title-bar Color Palette trigger & portalled popover */
+      `.dsh-thr-color-btn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: none; border-radius: var(--dsw-radius-sm, 6px); background: transparent; cursor: pointer; transition: background-color 100ms ease, transform 100ms ease; }`,
+      `@media (hover: hover) { .dsh-thr-color-btn:hover { background: var(--dsw-alias-interactive-bg-hover); } }`,
+      `.dsh-thr-color-btn:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }`,
+      `.dsh-thr-color-dot { width: 14px; height: 14px; border-radius: 999px; background: var(--dsh-thr-accent, #3B82F6); box-shadow: 0 0 0 2px var(--dsw-alias-bg-base, #fff), 0 0 0 3.2px color-mix(in srgb, var(--dsh-thr-accent, #3B82F6) 55%, transparent); }`,
+      `.dsh-thr-color-popover { position: fixed; z-index: 10000; width: 196px; padding: 10px; border-radius: var(--dsw-radius-md, 10px); background: var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-base, #1f2937)); border: 1px solid var(--dsw-alias-border-l2, rgba(128,128,128,0.28)); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28); display: flex; flex-direction: column; gap: 9px; box-sizing: border-box; }`,
+      `.dsh-thr-color-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; justify-items: center; }`,
+      `.dsh-thr-swatch { width: 24px; height: 24px; padding: 0; border: 2px solid transparent; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: transform 100ms ease, box-shadow 100ms ease; }`,
+      `@media (hover: hover) { .dsh-thr-swatch:hover { transform: scale(1.14); } }`,
+      `.dsh-thr-swatch[data-selected="true"] { box-shadow: 0 0 0 2px var(--dsw-alias-bg-base, #1f2937), 0 0 0 4px var(--swatch-color); transform: scale(1.08); }`,
+      `.dsh-thr-color-footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 7px; border-top: 1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.2)); }`,
+      `.dsh-thr-color-custom { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--dsw-alias-label-secondary); cursor: pointer; }`,
+      `.dsh-thr-color-input { width: 22px; height: 22px; padding: 0; border: 1px solid var(--dsw-alias-border-l2, rgba(128,128,128,0.3)); border-radius: 6px; background: transparent; cursor: pointer; }`,
+      `.dsh-thr-color-hex { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--dsw-alias-label-tertiary); text-transform: uppercase; }`,
+      `.dsh-thr-color-reset { border: none; background: transparent; padding: 2px 6px; border-radius: var(--dsw-radius-xs, 4px); color: var(--dsw-alias-label-tertiary); font: inherit; font-size: 11px; cursor: pointer; }`,
+      `@media (hover: hover) { .dsh-thr-color-reset:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); } }`,
+
       /* Inline toast notice for rare fork errors */
       `.dsh-thr-toast { position: fixed; right: 20px; bottom: 20px; z-index: 9999; max-width: 360px; padding: 10px 14px; border-radius: var(--dsw-radius-md, 10px); background: var(--dsw-alias-bg-layer-2, #1f2937); color: var(--dsw-alias-label-primary, #ffffff); border: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.16)); box-shadow: 0 8px 24px rgba(0,0,0,0.22); font-size: 13px; line-height: 1.4; pointer-events: auto; }`,
 
@@ -196,11 +240,29 @@ window.__ModuleLoader__.load({
       `@media (prefers-reduced-motion: reduce) { .dsh-thr-action, .dsh-thr-crumb-main, .dsh-thr-crumb-pill, .dsh-thr-icon-btn, .dsh-thr-resize-handle { transition: none; } .dsh-thr-spinner, .dsh-thr-panel[data-flash="true"] { animation: none; } }`,
     ].join('\n')
 
+    function normalizeHexColor(value) {
+      if (typeof value !== 'string') return null
+      const trimmed = value.trim()
+      if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toUpperCase()
+      if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+        const r = trimmed[1], g = trimmed[2], b = trimmed[3]
+        return `#${r}${r}${g}${g}${b}${b}`.toUpperCase()
+      }
+      return null
+    }
+
     function getPaletteEntry(colorIndex) {
       const idx = typeof colorIndex === 'number' && Number.isFinite(colorIndex)
         ? ((Math.trunc(colorIndex) % THREAD_PALETTE.length) + THREAD_PALETTE.length) % THREAD_PALETTE.length
         : 0
       return THREAD_PALETTE[idx]
+    }
+
+    function resolveThreadPalette(thread) {
+      if (!thread) return THREAD_PALETTE[0]
+      const custom = normalizeHexColor(thread.customColor)
+      if (custom) return buildPaletteFromHex(custom, 'custom')
+      return getPaletteEntry(thread.colorIndex)
     }
 
     function makeAnchorKey(parentSessionId, anchorMessageId) {
@@ -257,6 +319,7 @@ window.__ModuleLoader__.load({
       const anchorSnippet = typeof raw.anchorSnippet === 'string' && raw.anchorSnippet.trim() ? raw.anchorSnippet.trim() : cleanSnippet(anchorText)
       const label = typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim() : 'T1'
       const colorIndex = typeof raw.colorIndex === 'number' && Number.isFinite(raw.colorIndex) ? Math.trunc(raw.colorIndex) : 0
+      const customColor = normalizeHexColor(raw.customColor)
       const depth = typeof raw.depth === 'number' && Number.isInteger(raw.depth) && raw.depth >= 1 ? raw.depth : (parentThreadId ? 2 : 1)
       const createdAt = typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) ? raw.createdAt : 0
       return {
@@ -272,6 +335,7 @@ window.__ModuleLoader__.load({
         threadSessionId,
         label,
         colorIndex,
+        customColor,
         depth,
         createdAt,
       }
@@ -822,7 +886,7 @@ window.__ModuleLoader__.load({
         onOpenOrCreate(sessionId, messageId, btnRef.current)
       }, [onOpenOrCreate, sessionId, messageId])
 
-      const palette = thread ? getPaletteEntry(thread.colorIndex) : null
+      const palette = thread ? resolveThreadPalette(thread) : null
       const title = isCreating
         ? t('action.creating')
         : (count > 0
@@ -994,6 +1058,167 @@ window.__ModuleLoader__.load({
       return cleanup
     }
 
+    /* +N nested-thread badge with instant portalled floating tooltip */
+    const SubCountBadge = memo(function SubCountBadge({ count, accentHex, label }) {
+      const [visible, setVisible] = useState(false)
+      const [pos, setPos] = useState({ top: 0, left: 0 })
+      const badgeRef = useRef(null)
+
+      const show = useCallback(() => {
+        const el = badgeRef.current
+        if (el && typeof window !== 'undefined') {
+          const rect = el.getBoundingClientRect()
+          const halfW = 120
+          const rawLeft = rect.left + rect.width / 2
+          const left = Math.max(halfW + 8, Math.min(rawLeft, window.innerWidth - halfW - 8))
+          const top = rect.bottom + 8
+          setPos({ top: Math.round(top), left: Math.round(left) })
+        }
+        setVisible(true)
+      }, [])
+
+      const hide = useCallback(() => { setVisible(false) }, [])
+
+      const tip = (visible && typeof document !== 'undefined' && typeof ReactDOM?.createPortal === 'function')
+        ? ReactDOM.createPortal(
+            h('div', {
+              className: 'dsh-thr-tooltip',
+              role: 'tooltip',
+              style: {
+                top: `${pos.top}px`,
+                left: `${pos.left}px`,
+                '--dsh-thr-tip-accent': accentHex,
+              },
+            }, label),
+            document.body,
+          )
+        : null
+
+      return h(React.Fragment, null,
+        h('span', {
+          ref: badgeRef,
+          className: 'dsh-thr-subcount',
+          tabIndex: 0,
+          'aria-label': label,
+          onMouseEnter: show,
+          onMouseLeave: hide,
+          onFocus: show,
+          onBlur: hide,
+        }, `+${count}`),
+        tip,
+      )
+    })
+
+    /* Compact portalled Color Palette Picker mounted in the Thread Panel title header */
+    const ThreadColorPicker = memo(function ThreadColorPicker({ thread, activeHex, onChangeColor, t }) {
+      const [open, setOpen] = useState(false)
+      const [pos, setPos] = useState({ top: 0, left: 0 })
+      const btnRef = useRef(null)
+      const popRef = useRef(null)
+
+      const updatePosition = useCallback(() => {
+        const btn = btnRef.current
+        if (!btn || typeof window === 'undefined') return
+        const rect = btn.getBoundingClientRect()
+        const popW = 196
+        const popH = 188
+        const left = Math.max(8, Math.min(rect.right - popW, window.innerWidth - popW - 8))
+        const top = rect.bottom + 6 + popH > window.innerHeight
+          ? Math.max(8, rect.top - popH - 6)
+          : rect.bottom + 6
+        setPos({ top: Math.round(top), left: Math.round(left) })
+      }, [])
+
+      useEffect(() => {
+        if (!open) return
+        updatePosition()
+        const onPointerDown = (e) => {
+          if (btnRef.current?.contains(e.target) || popRef.current?.contains(e.target)) return
+          setOpen(false)
+        }
+        const onKeyDown = (e) => {
+          if (e.key === 'Escape') setOpen(false)
+        }
+        window.addEventListener('pointerdown', onPointerDown, true)
+        window.addEventListener('keydown', onKeyDown)
+        window.addEventListener('resize', updatePosition)
+        return () => {
+          window.removeEventListener('pointerdown', onPointerDown, true)
+          window.removeEventListener('keydown', onKeyDown)
+          window.removeEventListener('resize', updatePosition)
+        }
+      }, [open, updatePosition])
+
+      const currentHex = (normalizeHexColor(activeHex) || '#3B82F6').toUpperCase()
+      const popover = (open && typeof document !== 'undefined' && typeof ReactDOM?.createPortal === 'function')
+        ? ReactDOM.createPortal(
+            h('div', {
+              ref: popRef,
+              className: 'dsh-thr-color-popover',
+              role: 'dialog',
+              'aria-label': t('panel.color'),
+              style: { top: `${pos.top}px`, left: `${pos.left}px` },
+            },
+              h('div', { className: 'dsh-thr-color-grid' },
+                COLOR_SWATCHES.map((hex) => {
+                  const selected = currentHex === hex.toUpperCase()
+                  return h('button', {
+                    key: hex,
+                    type: 'button',
+                    className: 'dsh-thr-swatch',
+                    title: hex,
+                    'aria-label': hex,
+                    'aria-pressed': selected,
+                    'data-selected': selected ? 'true' : undefined,
+                    style: { backgroundColor: hex, '--swatch-color': hex },
+                    onClick: () => {
+                      onChangeColor(thread, hex)
+                      setOpen(false)
+                    },
+                  })
+                }),
+              ),
+              h('div', { className: 'dsh-thr-color-footer' },
+                h('label', { className: 'dsh-thr-color-custom' },
+                  h('input', {
+                    type: 'color',
+                    className: 'dsh-thr-color-input',
+                    value: currentHex.toLowerCase(),
+                    onChange: (e) => { onChangeColor(thread, e.target.value) },
+                  }),
+                  h('span', { className: 'dsh-thr-color-hex' }, currentHex),
+                ),
+                thread.customColor
+                  ? h('button', {
+                      type: 'button',
+                      className: 'dsh-thr-color-reset',
+                      onClick: () => {
+                        onChangeColor(thread, null)
+                        setOpen(false)
+                      },
+                    }, t('panel.colorReset'))
+                  : null,
+              ),
+            ),
+            document.body,
+          )
+        : null
+
+      return h(React.Fragment, null,
+        h('button', {
+          ref: btnRef,
+          type: 'button',
+          className: 'dsh-thr-color-btn',
+          title: t('panel.color'),
+          'aria-label': t('panel.color'),
+          'aria-expanded': open,
+          'aria-haspopup': 'dialog',
+          onClick: () => setOpen(v => !v),
+        }, h('span', { className: 'dsh-thr-color-dot', style: { '--dsh-thr-accent': currentHex } })),
+        popover,
+      )
+    })
+
     /* Individual right-side Thread Panel */
     const ThreadPanel = memo(function ThreadPanel({
       thread,
@@ -1007,6 +1232,7 @@ window.__ModuleLoader__.load({
       onFocusMain,
       onFocusThread,
       onJumpToAnchor,
+      onChangeColor,
       onClose,
       onDelete,
       flashSeq,
@@ -1021,7 +1247,7 @@ window.__ModuleLoader__.load({
       const panelRef = useRef(null)
       const backfilledRef = useRef(false)
 
-      const palette = getPaletteEntry(thread.colorIndex)
+      const palette = resolveThreadPalette(thread)
 
       /* Retain the forked thread SessionReference and fold inherited history */
       useEffect(() => {
@@ -1148,7 +1374,7 @@ window.__ModuleLoader__.load({
                 onClick: onFocusMain,
               }, t('panel.main')),
               lineage.map((node) => {
-                const nodePalette = getPaletteEntry(node.colorIndex)
+                const nodePalette = resolveThreadPalette(node)
                 const isCurrent = node.id === thread.id
                 return h(React.Fragment, { key: node.id },
                   h('span', { className: 'dsh-thr-crumb-sep', 'aria-hidden': 'true' }, '›'),
@@ -1165,8 +1391,18 @@ window.__ModuleLoader__.load({
             ),
             h('div', { className: 'dsh-thr-header-actions' },
               nestedCount > 0
-                ? h('span', { className: 'dsh-thr-subcount', title: t('panel.subThreads', { n: nestedCount }) }, `+${nestedCount}`)
+                ? h(SubCountBadge, {
+                    count: nestedCount,
+                    accentHex: palette.bright,
+                    label: t('panel.subThreads', { n: nestedCount }),
+                  })
                 : null,
+              h(ThreadColorPicker, {
+                thread,
+                activeHex: palette.bright,
+                onChangeColor,
+                t,
+              }),
               confirmDelete
                 ? h('button', {
                     type: 'button',
@@ -1262,7 +1498,7 @@ window.__ModuleLoader__.load({
         const sessionHeaderSlot = el.closest('[data-slot="conversation.session.header"]')
         if (!sessionHeaderSlot) return
         const outerHeader = sessionHeaderSlot.closest('[data-slot="conversation.header"]')?.firstElementChild || sessionHeaderSlot.parentElement
-        const palette = getPaletteEntry(thread.colorIndex)
+        const palette = resolveThreadPalette(thread)
 
         const decoratedCrumbs = []
         const applyDecoration = () => {
@@ -1290,7 +1526,7 @@ window.__ModuleLoader__.load({
             const seg = segs[segs.length - count + i]
             const node = lineage[lineage.length - count + i]
             if (!seg || !node) continue
-            const nodePalette = getPaletteEntry(node.colorIndex)
+            const nodePalette = resolveThreadPalette(node)
             // Pick the title element inside the crumb segment (button or span that is not the "/" separator).
             const titleEl = Array.from(seg.children).find((child) => {
               const text = (child.textContent || '').trim()
@@ -1329,7 +1565,7 @@ window.__ModuleLoader__.load({
       }, [thread, lineage])
 
       if (!thread) return null
-      const palette = getPaletteEntry(thread.colorIndex)
+      const palette = resolveThreadPalette(thread)
       const lineageLabel = lineage.map(n => n.label).join(' › ') || thread.label
 
       return h('span', {
@@ -1374,6 +1610,7 @@ window.__ModuleLoader__.load({
       storage,
       onDeleteThread,
       onJumpToAnchor,
+      onChangeColor,
       onBackfillAnchor,
       t,
     }) {
@@ -1531,6 +1768,7 @@ window.__ModuleLoader__.load({
                   onFocusMain: handleFocusMain,
                   onFocusThread: handleFocusThread,
                   onJumpToAnchor,
+                  onChangeColor,
                   onClose: handleClosePanel,
                   onDelete: onDeleteThread,
                   flashSeq: flashMap[thr.id] || 0,
@@ -1780,7 +2018,7 @@ window.__ModuleLoader__.load({
         const parentThread = targetThread.parentThreadId ? snap.byId.get(targetThread.parentThreadId) : null
         const parentSessionId = targetThread.parentSessionId
         const anchorMessageId = targetThread.anchorMessageId
-        const palette = getPaletteEntry(targetThread.colorIndex)
+        const palette = resolveThreadPalette(targetThread)
 
         if (parentThread) {
           // Anchor lives inside another thread panel: open/reveal that panel first.
@@ -1863,6 +2101,12 @@ window.__ModuleLoader__.load({
         cleanupJumpHighlight = scrollAndHighlightAnchor(replyEl, palette.bright)
       }
 
+      const handleChangeColor = (targetThread, hexOrNull) => {
+        if (!targetThread) return
+        const nextColor = hexOrNull ? normalizeHexColor(hexOrNull) : null
+        threadsStore.update(targetThread.id, { customColor: nextColor })
+      }
+
       const handleDeleteThread = (targetThread) => {
         if (!targetThread) return
         const removed = threadsStore.removeCascade(targetThread.id)
@@ -1931,6 +2175,7 @@ window.__ModuleLoader__.load({
             storage,
             onDeleteThread: handleDeleteThread,
             onJumpToAnchor: handleJumpToAnchor,
+            onChangeColor: handleChangeColor,
             onBackfillAnchor: handleBackfillAnchor,
           }),
         }, ThreadDockBridge))
@@ -1965,6 +2210,9 @@ window.__ModuleLoader__.load({
       /* Export pure helpers for unit tests */
       __test: {
         THREAD_PALETTE,
+        COLOR_SWATCHES,
+        normalizeHexColor,
+        resolveThreadPalette,
         STORAGE_KEY,
         OPEN_PANELS_KEY,
         makeAnchorKey,

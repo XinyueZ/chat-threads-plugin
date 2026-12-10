@@ -171,6 +171,32 @@ test('client store: pruneInvalid cascades to orphaned descendants', () => {
   assert.deepEqual(store.getSnapshot().items.map(x => x.id), ['thr-keep'])
 })
 
+test('client store: customColor persists in localStorage and overrides default palette', () => {
+  const { createThreadsStore, normalizeHexColor, resolveThreadPalette } = loadClientInternals()
+  assert.equal(normalizeHexColor('#abc'), '#AABBCC')
+  assert.equal(normalizeHexColor('#14b8a6'), '#14B8A6')
+  assert.equal(normalizeHexColor('invalid'), null)
+
+  const storage = createMemoryStorage()
+  const store = createThreadsStore(storage)
+  const thr = store.add({
+    id: 'thr-c1', rootSessionId: 'main-1', parentSessionId: 'main-1', parentThreadId: null,
+    anchorMessageId: 'msg-c1', threadSessionId: 'sess-c1', label: 'T1', colorIndex: 0, depth: 1, createdAt: 10,
+  })
+  assert.equal(thr.customColor, null)
+  assert.equal(resolveThreadPalette(thr).bright, '#3B82F6')
+
+  store.update('thr-c1', { customColor: '#14b8a6' })
+  const reloaded = createThreadsStore(storage)
+  const updated = reloaded.getSnapshot().byId.get('thr-c1')
+  assert.equal(updated.customColor, '#14B8A6')
+  assert.equal(resolveThreadPalette(updated).bright, '#14B8A6')
+
+  reloaded.update('thr-c1', { customColor: null })
+  assert.equal(reloaded.getSnapshot().byId.get('thr-c1').customColor, null)
+  assert.equal(resolveThreadPalette(reloaded.getSnapshot().byId.get('thr-c1')).bright, '#3B82F6')
+})
+
 test('openPanelsStore: Option B independent columns appended right and closed individually', () => {
   const { createOpenPanelsStore } = loadClientInternals()
   const storage = createMemoryStorage()
