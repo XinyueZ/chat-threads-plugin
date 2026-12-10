@@ -30,11 +30,13 @@ Every finalized AI reply — both in the main conversation stream and inside any
 
 - **One direct thread per AI reply, infinitely nestable**: Each AI reply opens at most one direct thread, and any AI reply inside a thread can recursively open its own child thread.
 - **Independent right-side multi-column panels**: Each opened thread appends an independent, resizable panel to the right of the main conversation (`Main | T1 | T1.1 | T2 | ...`). Closing any panel leaves other open panels untouched and preserves the thread record.
-- **Slack-style topic view with full native DSH interaction**: Each thread panel displays the anchor AI reply as a collapsible topic card at the top, followed only by new exchanges inside that thread (`setInheritedHistoryFolded(true)`). Inside the thread, tool calls, streaming, model switching, permissions, and attachments work identically to the main conversation.
-- **Vibrant color-coded lineage headers**: Every thread panel header features a bright accent bar and clickable lineage breadcrumbs (`Main › T1 › T1.1`) so parent-child relationships are immediately visible across side-by-side columns.
+- **Slack-style topic view & click-to-jump**: Each thread panel displays the anchor AI reply as a collapsible topic card at the top, followed only by new exchanges inside that thread (`setInheritedHistoryFolded(true)`). Clicking the topic card (outside **Show full / Collapse**) or the header snippet jumps straight to the originating AI reply — whether in the main stream or inside a parent thread panel — and highlights it. Inside every thread, tool calls, streaming, model switching, permissions, and attachments work identically to the main conversation.
+- **Vibrant customizable lineage headers**: Every thread panel header features a bright accent bar, clickable lineage breadcrumbs (`Main › T1 › T1.1`), a `+N` nested-thread badge with an instant floating tooltip, and a **color palette picker** (16 vibrant presets + arbitrary custom hex color + reset) that syncs across all panels, counters, and headers.
 - **Main-view thread highlighting & one-click dock**: When jumping directly into a thread in the main view (for example from a bookmark in Favorites), the header highlights the thread breadcrumb in its matching bright color and offers a **Dock right** button to return to the main stream while opening the thread in the right dock.
 
 ### 3. Context & Isolation Model
+
+![Recursive Context Inheritance and Isolation Diagram](docs/context-inheritance.png)
 
 - Each thread forks the parent session at the exact anchor AI reply boundary as a hidden side session (`origin: "side"`, hidden from the left sidebar).
 - **Recursive prefix inheritance**: A thread inherits everything in its parent stream **up to and including** the anchor AI reply, excluding all messages after it. Nested threads inherit the full recursive prefix (`[Main up to A] + [T up to B] + ...`).
@@ -73,11 +75,13 @@ npm test
 
 - **每条 AI 回答最多 1 个直接 Thread，支持无限递归嵌套**：在主对话的 AI 回答上打开 Thread 后，Thread 内部产生的 AI 回答同样可以继续打开子 Thread，层层递归。
 - **右侧独立多栏持续展开**：每打开一个 Thread 都会在主对话右侧持续追加一列独立面板（`主对话 | T1 | T1.1 | T2 | ...`），各面板左侧支持拖拽调整宽度，超出视口时支持横向滚动；关闭某个面板不会连带关闭其他面板，并保留该 Thread 记录（标题栏同时提供两步确认的删除 Thread 按钮）。
-- **Slack 风格主题起点 + 原生完整交互**：面板顶部以鲜亮边框卡片展示作为起点的那条 AI 回答（支持展开/收起），下方仅展示该 Thread 内新产生的对话（自动折叠分叉前的重复历史）；Thread 内的工具调用、流式输出、模型切换、权限控制、附件上传等所有能力与主对话流完全一致。
-- **鲜亮彩色血缘标题栏**：每个 Thread 面板顶部均带有鲜亮主题色条和可点击的血缘路径胶囊（例如 `主对话 › T1 › T1.1`），父子层级关系一目了然；点击任意祖先胶囊可快速定位或重新展开该祖先面板。
+- **Slack 风格主题起点 + 点击直达锚点回答**：面板顶部以鲜亮边框卡片展示作为起点的那条 AI 回答（支持展开/收起全文），点击卡片除「展开全文 / 收起」外的任意区域或标题摘要行，即可平滑跳转并高亮定位到启动该 Thread 的原 AI 回答（兼容主对话流及嵌套父 Thread）；下方仅展示该 Thread 内新产生的对话（自动折叠分叉前的重复历史），且工具调用、流式输出、模型切换、权限控制、附件上传等能力与主对话流完全一致。
+- **鲜亮可定制彩色血缘标题栏**：每个 Thread 面板顶部均带有鲜亮主题色条、可点击的血缘路径胶囊（例如 `主对话 › T1 › T1.1`）、带即时悬浮提示的 `+N` 子线程数徽标，以及标题栏**调色板**（16 色高区分度预设 + 任意自定义取色器 + 恢复默认），配色修改实时同步至全部关联面板、按钮徽标与主视图 Header。
 - **主视图跳转高亮与一键「右侧展开」**：当从收藏夹等入口直接跳转到某个 Thread 并覆盖显示在主视图时，顶部 Header 面包屑会以该 Thread 同款鲜亮主题色高亮显示，并附带一键「右侧展开」按钮，可立即切回主对话流同时将该 Thread 停靠到右侧面板。
 
 ### 3. 上下文继承与隔离机制
+
+![递归上下文继承与隔离机制架构图](docs/context-inheritance.png)
 
 - 每个 Thread 底层通过 Host 分叉路由在精确的锚点 AI 回答位置创建隐藏侧边会话（`origin: "side"`，不出现在左侧工作区边栏）。
 - **递归前缀继承**：每个 Thread 继承父对话流中**截至该锚点 AI 回答为止**的全部上下文，不包含该回答之后的任何内容；嵌套子 Thread 递归继承完整祖先前缀（如 `[主对话截至 A] + [Thread T 截至 B] + ...`）。
