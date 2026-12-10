@@ -1,29 +1,97 @@
-# Chat Threads (`@deepseek-ai/dsh-client-chat-threads`)
+# Chat Threads / 对话线程 (`@deepseek-ai/dsh-client-chat-threads`)
 
-A Slack-like recursive thread plugin for DeepSeek Harness Web UI.
+## Table of Contents / 目录
 
-## Entry Point
+| English | 中文 |
+| --- | --- |
+| [English Documentation](#english-documentation) | [中文文档](#中文文档) |
+| 1. [Entry Point](#1-entry-point) | 1. [入口按钮说明](#1-入口按钮说明) |
+| 2. [Features](#2-features) | 2. [核心特性](#2-核心特性) |
+| 3. [Context & Isolation Model](#3-context--isolation-model) | 3. [上下文继承与隔离机制](#3-上下文继承与隔离机制) |
+| 4. [Storage & Reinstall Behavior](#4-storage--reinstall-behavior) | 4. [客户端存储与重装还原](#4-客户端存储与重装还原) |
+| 5. [Installation & Testing](#5-installation--testing) | 5. [安装与测试](#5-安装与测试) |
 
-Every finalized AI reply (both in the main conversation stream and inside any nested thread panel) shows a **Thread** icon button in its bottom action bar (circled in red below):
+---
+
+## English Documentation
+
+A Slack-like recursive thread plugin for the DeepSeek Harness (DSH) Web UI.
+
+### 1. Entry Point
+
+Every finalized AI reply — both in the main conversation stream and inside any nested thread panel — displays a **Thread** icon button in its bottom action bar (circled in red below):
 
 ![Thread button in AI reply action bar](docs/thread-button.png)
 
-- Click the circled **Thread** icon to create and open a thread anchored at that AI reply (or re-focus it if the thread already exists).
-- Once a thread exists under that reply, a vibrant colored counter badge appears beside the icon showing the **total number of threads in its subtree** (e.g. `A → T → B → F → C → J` shows `3` on `A`, `2` on `B`, and `1` on `C`).
+- Click the circled **Thread** icon to create and open a thread anchored at that AI reply, or to reopen/focus it if a thread already exists.
+- Once a thread exists under an AI reply, a vibrant colored counter badge appears beside the icon showing the **total number of threads in its subtree** (for example, in `A → T → B → F → C → J`, reply `A` shows `3`, reply `B` shows `2`, and reply `C` shows `1`).
 
-## Features
+### 2. Features
 
 - **One direct thread per AI reply, infinitely nestable**: Each AI reply opens at most one direct thread, and any AI reply inside a thread can recursively open its own child thread.
-- **Independent right-side multi-column panels**: Opening a thread appends a resizable panel to the right of the main conversation (`Main | T1 | T1.1 | T2 | ...`). Closing any panel keeps other panels open and preserves the thread record.
-- **Slack-style topic view with exact recursive prefix context**: Each thread panel displays the anchor AI reply at the top followed only by new thread exchanges (`setInheritedHistoryFolded(true)`), while the underlying forked DSH side-session (`origin: "side"`, hidden from the left sidebar) inherits the exact prefix context up to that anchor reply — excluding later messages and completely isolated from other threads.
-- **Vibrant color-coded lineage headers**: Each thread panel header uses a distinct bright accent color and clickable breadcrumb pills (`Main › T1 › T1.1`) so parent-child relationships are clear at a glance. When jumping directly into a thread in the main view (for example via a bookmark in Favorites), the main header breadcrumb is highlighted in that thread's matching bright color alongside a one-click **Dock right / 右侧展开** button.
-- **Client-side storage & reinstall validation**: Thread records, anchor mappings, and open-panel layouts live in browser `localStorage`. Uninstalling removes all thread UI cleanly; reinstalling validates stored threads against Host sessions and anchor AI replies via `/api/chat-threads/validate` and automatically restores valid threads.
+- **Independent right-side multi-column panels**: Each opened thread appends an independent, resizable panel to the right of the main conversation (`Main | T1 | T1.1 | T2 | ...`). Closing any panel leaves other open panels untouched and preserves the thread record.
+- **Slack-style topic view with full native DSH interaction**: Each thread panel displays the anchor AI reply as a collapsible topic card at the top, followed only by new exchanges inside that thread (`setInheritedHistoryFolded(true)`). Inside the thread, tool calls, streaming, model switching, permissions, and attachments work identically to the main conversation.
+- **Vibrant color-coded lineage headers**: Every thread panel header features a bright accent bar and clickable lineage breadcrumbs (`Main › T1 › T1.1`) so parent-child relationships are immediately visible across side-by-side columns.
+- **Main-view thread highlighting & one-click dock**: When jumping directly into a thread in the main view (for example from a bookmark in Favorites), the header highlights the thread breadcrumb in its matching bright color and offers a **Dock right** button to return to the main stream while opening the thread in the right dock.
 
-## Installation
+### 3. Context & Isolation Model
 
-Install this directory as a local bundle in DSH via **Plugins** > **Add plugin** or `plugin_manager` `install_bundle`.
+- Each thread forks the parent session at the exact anchor AI reply boundary as a hidden side session (`origin: "side"`, hidden from the left sidebar).
+- **Recursive prefix inheritance**: A thread inherits everything in its parent stream **up to and including** the anchor AI reply, excluding all messages after it. Nested threads inherit the full recursive prefix (`[Main up to A] + [T up to B] + ...`).
+- **Strict sibling isolation**: Conversations inside one thread are never visible to any other thread.
 
-## Testing
+### 4. Storage & Reinstall Behavior
+
+- All thread tree metadata, AI-reply mappings, open panel lists, and panel widths are persisted on the client in browser `localStorage` (with cross-tab sync).
+- Uninstalling or disabling the plugin removes all thread buttons, badges, and panels cleanly.
+- Reinstalling the plugin automatically validates stored records against Host sessions and anchor AI replies via `POST /api/chat-threads/validate`, re-attaching every still-valid thread and pruning stale/orphaned records.
+
+### 5. Installation & Testing
+
+Install this directory as a local bundle in DSH via **Plugins** > **Add plugin** or `plugin_manager` (`action: "install_bundle"`).
+
+```bash
+npm test
+```
+
+---
+
+## 中文文档
+
+为 DeepSeek Harness（DSH）Web UI 提供类似 Slack 的递归 Thread（对话线程）机制插件。
+
+### 1. 入口按钮说明
+
+在每一条已完成的 AI 回答下方（无论是主对话流，还是任意嵌套的 Thread 面板内），图标按钮栏中都会新增一个 **Thread** 按钮（下图红圈处）：
+
+![AI 回答底部按钮栏中的 Thread 图标按钮](docs/thread-button.png)
+
+- 点击红圈中的 **Thread** 图标，即可基于当前这条 AI 回答创建并在右侧打开对应的 Thread 面板（若该回答已开启过 Thread，则直接重新打开或高亮定位到对应面板）。
+- 当该 AI 回答下已有 Thread 时，图标旁会显示鲜亮配色的计数徽标，统计**以该回答为根的整个子树中的 Thread 总数**（例如 `A → T → B → F → C → J` 时，`A` 显示 `3`、`B` 显示 `2`、`C` 显示 `1`）。
+
+### 2. 核心特性
+
+- **每条 AI 回答最多 1 个直接 Thread，支持无限递归嵌套**：在主对话的 AI 回答上打开 Thread 后，Thread 内部产生的 AI 回答同样可以继续打开子 Thread，层层递归。
+- **右侧独立多栏持续展开**：每打开一个 Thread 都会在主对话右侧持续追加一列独立面板（`主对话 | T1 | T1.1 | T2 | ...`），各面板左侧支持拖拽调整宽度，超出视口时支持横向滚动；关闭某个面板不会连带关闭其他面板，并保留该 Thread 记录（标题栏同时提供两步确认的删除 Thread 按钮）。
+- **Slack 风格主题起点 + 原生完整交互**：面板顶部以鲜亮边框卡片展示作为起点的那条 AI 回答（支持展开/收起），下方仅展示该 Thread 内新产生的对话（自动折叠分叉前的重复历史）；Thread 内的工具调用、流式输出、模型切换、权限控制、附件上传等所有能力与主对话流完全一致。
+- **鲜亮彩色血缘标题栏**：每个 Thread 面板顶部均带有鲜亮主题色条和可点击的血缘路径胶囊（例如 `主对话 › T1 › T1.1`），父子层级关系一目了然；点击任意祖先胶囊可快速定位或重新展开该祖先面板。
+- **主视图跳转高亮与一键「右侧展开」**：当从收藏夹等入口直接跳转到某个 Thread 并覆盖显示在主视图时，顶部 Header 面包屑会以该 Thread 同款鲜亮主题色高亮显示，并附带一键「右侧展开」按钮，可立即切回主对话流同时将该 Thread 停靠到右侧面板。
+
+### 3. 上下文继承与隔离机制
+
+- 每个 Thread 底层通过 Host 分叉路由在精确的锚点 AI 回答位置创建隐藏侧边会话（`origin: "side"`，不出现在左侧工作区边栏）。
+- **递归前缀继承**：每个 Thread 继承父对话流中**截至该锚点 AI 回答为止**的全部上下文，不包含该回答之后的任何内容；嵌套子 Thread 递归继承完整祖先前缀（如 `[主对话截至 A] + [Thread T 截至 B] + ...`）。
+- **线程间完全隔离**：任意两个彼此独立的 Thread 之间没有上下文共享，一个 Thread 中的交流不会被另一个 Thread 知晓。
+
+### 4. 客户端存储与重装还原
+
+- 所有 Thread 的树形索引、与 AI 回答的关联映射、打开面板状态及宽度偏好均保存在浏览器 `localStorage` 中（支持跨标签页同步）。
+- 卸载或禁用插件后，界面上的所有 Thread 按钮、计数器与面板都会彻底消失。
+- 再次安装插件后，会自动通过 `POST /api/chat-threads/validate` 向 Host 校验原父会话、锚点 AI 回答与 Thread 会话是否仍然存在：仍存在的自动“对号入座”恢复显示，已失效的及其孤儿子节点自动清理。
+
+### 5. 安装与测试
+
+在 DSH 中通过 **Plugins** > **Add plugin** 安装本目录，或调用 `plugin_manager` 的 `install_bundle` 进行全局安装。
 
 ```bash
 npm test
