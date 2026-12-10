@@ -69,6 +69,7 @@ window.__ModuleLoader__.load({
         'panel.starterEmpty': '以该 AI 回答为起点展开 Thread 对话（已继承截至此处的完整上下文）',
         'panel.expand': '展开全文',
         'panel.collapse': '收起',
+        'panel.jumpToAnchor': '点击跳转到启动该 Thread 的 AI 回答',
         'panel.close': '关闭面板（保留 Thread）',
         'panel.delete': '删除 Thread',
         'panel.deleteConfirm': '确认删除',
@@ -93,6 +94,7 @@ window.__ModuleLoader__.load({
         'panel.starterEmpty': 'Thread started from this AI reply (inherits full prefix context up to this point)',
         'panel.expand': 'Show full',
         'panel.collapse': 'Collapse',
+        'panel.jumpToAnchor': 'Click to jump to the anchor AI reply',
         'panel.close': 'Close panel (keep thread)',
         'panel.delete': 'Delete thread',
         'panel.deleteConfirm': 'Confirm',
@@ -154,10 +156,14 @@ window.__ModuleLoader__.load({
       `.dsh-thr-icon-btn:focus-visible, .dsh-thr-delete-confirm:focus-visible, .dsh-thr-starter-toggle:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }`,
       `.dsh-thr-delete-confirm { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border: none; border-radius: var(--dsw-radius-sm, 6px); background: #DC2626; color: #FFFFFF; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }`,
       `@media (hover: hover) { .dsh-thr-delete-confirm:hover { background: #B91C1C; } }`,
-      `.dsh-thr-header-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 17px; color: var(--dsw-alias-label-secondary); }`,
+      `.dsh-thr-header-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 17px; color: var(--dsw-alias-label-secondary); cursor: pointer; border-radius: var(--dsw-radius-xs, 4px); transition: color 100ms ease; }`,
+      `@media (hover: hover) { .dsh-thr-header-title:hover { color: var(--dsw-alias-label-primary); text-decoration: underline; text-underline-offset: 2px; } }`,
 
-      /* Slack-style Thread Starter (Anchor AI Reply) card */
-      `.dsh-thr-starter { flex: none; margin: 10px 12px 2px 12px; padding: 9px 11px 9px 12px; border-radius: var(--dsw-radius-md, 10px); border: 1px solid var(--dsh-thr-border); border-left: 3.5px solid var(--dsh-thr-accent); background: var(--dsh-thr-soft); display: flex; flex-direction: column; gap: 5px; min-width: 0; }`,
+      /* Slack-style Thread Starter (Anchor AI Reply) card — click anywhere except Expand/Collapse to jump to anchor */
+      `.dsh-thr-starter { flex: none; margin: 10px 12px 2px 12px; padding: 9px 11px 9px 12px; border-radius: var(--dsw-radius-md, 10px); border: 1px solid var(--dsh-thr-border); border-left: 3.5px solid var(--dsh-thr-accent); background: var(--dsh-thr-soft); display: flex; flex-direction: column; gap: 5px; min-width: 0; cursor: pointer; transition: filter 110ms ease, box-shadow 110ms ease, border-color 110ms ease; }`,
+      `@media (hover: hover) { .dsh-thr-starter:hover { border-color: var(--dsh-thr-accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--dsh-thr-accent) 18%, transparent); } }`,
+      `@keyframes dsh-thr-jump-pulse { 0% { background-color: transparent; box-shadow: 0 0 0 0 transparent; } 18% { background-color: color-mix(in srgb, var(--dsh-thr-jump-accent, #3B82F6) 18%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--dsh-thr-jump-accent, #3B82F6) 18%, transparent); } 72% { background-color: color-mix(in srgb, var(--dsh-thr-jump-accent, #3B82F6) 11%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--dsh-thr-jump-accent, #3B82F6) 11%, transparent); } 100% { background-color: transparent; box-shadow: 0 0 0 0 transparent; } }`,
+      `.dsh-thr-jump-highlight { border-radius: var(--dsw-radius-md, 10px); animation: dsh-thr-jump-pulse 1850ms ease-out; }`,
       `.dsh-thr-starter-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }`,
       `.dsh-thr-starter-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: var(--dsh-thr-accent); letter-spacing: 0.01em; }`,
       `.dsh-thr-starter-toggle { border: none; background: transparent; padding: 1px 6px; border-radius: var(--dsw-radius-xs, 4px); color: var(--dsh-thr-accent); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }`,
@@ -862,6 +868,132 @@ window.__ModuleLoader__.load({
       })
     }
 
+    function cssEscape(value) {
+      if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+        return CSS.escape(String(value))
+      }
+      return String(value).replace(/(["\\])/g, '\\$1')
+    }
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms))
+    }
+
+    function nextAnimationFrame() {
+      return new Promise((resolve) => {
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve())
+        else setTimeout(resolve, 16)
+      })
+    }
+
+    function findAssistantReplyElement(tailRow, turn) {
+      if (!tailRow) return null
+      let cursor = tailRow.previousElementSibling
+      while (cursor) {
+        const cursorTurn = cursor.dataset?.chatTurn
+        if (turn != null && cursorTurn !== undefined && Number(cursorTurn) !== Number(turn)) {
+          break
+        }
+        if (
+          cursor.dataset?.chatFlowKind === 'assistant-step'
+          && cursor.dataset?.chatGroupPart !== 'reasoning'
+          && !cursor.hidden
+          && cursor.dataset?.turnProcessHidden !== 'true'
+        ) {
+          return cursor
+        }
+        cursor = cursor.previousElementSibling
+      }
+      return tailRow
+    }
+
+    function findAnchorMarkerInDom(parentSessionId, anchorMessageId, parentThreadId, anchorTurn) {
+      if (typeof document === 'undefined') return null
+      const exactSelector = `[data-dsh-thread-session-id="${cssEscape(parentSessionId)}"][data-dsh-thread-message-id="${cssEscape(anchorMessageId)}"]`
+      let container = null
+      if (parentThreadId) {
+        container = document.querySelector(`[data-dsh-thread-panel-id="${cssEscape(parentThreadId)}"]`)
+      } else {
+        const mainSlot = document.querySelector('[data-slot="main"]')
+        container = mainSlot?.querySelector(`[data-conversation-session="${cssEscape(parentSessionId)}"]`) || mainSlot
+      }
+      if (container) {
+        const exact = container.querySelector(exactSelector)
+        if (exact) return exact
+        if (anchorTurn != null) {
+          const tail = container.querySelector(`[data-turn-tail="${cssEscape(String(anchorTurn))}"]`)
+          if (tail) return tail
+        }
+        return null
+      }
+      return document.querySelector(exactSelector)
+    }
+
+    function scrollAndHighlightAnchor(targetEl, accentColor) {
+      if (!targetEl) return () => {}
+      const scroller = targetEl.closest('[data-conversation-scroll]')
+      const reducedMotion = typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      const useSmooth = !reducedMotion
+
+      const computeDesiredTop = () => {
+        if (!scroller || !scroller.isConnected || !targetEl.isConnected) return null
+        const scrollerRect = scroller.getBoundingClientRect()
+        const targetRect = targetEl.getBoundingClientRect()
+        const rawTop = scroller.scrollTop + (targetRect.top - scrollerRect.top) - 24
+        const maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+        return Math.max(0, Math.min(rawTop, maxTop))
+      }
+
+      const align = (smooth) => {
+        if (!targetEl.isConnected) return
+        const clamped = computeDesiredTop()
+        if (clamped !== null && scroller && scroller.isConnected) {
+          if (typeof scroller.scrollTo === 'function') {
+            scroller.scrollTo({ top: clamped, behavior: smooth ? 'smooth' : 'auto' })
+          } else {
+            scroller.scrollTop = clamped
+          }
+        } else if (typeof targetEl.scrollIntoView === 'function') {
+          targetEl.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' })
+        }
+      }
+
+      let userInteracted = false
+      const markInteracted = () => { userInteracted = true }
+      const intentEvents = ['wheel', 'pointerdown', 'touchstart', 'keydown']
+      if (scroller) {
+        for (const ev of intentEvents) scroller.addEventListener(ev, markInteracted, { passive: true, capture: true })
+      }
+
+      align(useSmooth)
+      const driftTimer = setTimeout(() => {
+        if (userInteracted || !targetEl.isConnected || !scroller || !scroller.isConnected) return
+        const desired = computeDesiredTop()
+        if (desired !== null && Math.abs(scroller.scrollTop - desired) > 48) align(false)
+      }, useSmooth ? 480 : 200)
+
+      if (accentColor && targetEl.style) {
+        targetEl.style.setProperty('--dsh-thr-jump-accent', accentColor)
+      }
+      targetEl.classList.remove('dsh-thr-jump-highlight')
+      void targetEl.offsetWidth
+      targetEl.classList.add('dsh-thr-jump-highlight')
+
+      const cleanup = () => {
+        clearTimeout(driftTimer)
+        clearTimeout(highlightTimer)
+        targetEl.classList.remove('dsh-thr-jump-highlight')
+        if (targetEl.style) targetEl.style.removeProperty('--dsh-thr-jump-accent')
+        if (scroller) {
+          for (const ev of intentEvents) scroller.removeEventListener(ev, markInteracted, true)
+        }
+      }
+      const highlightTimer = setTimeout(cleanup, 1950)
+      return cleanup
+    }
+
     /* Individual right-side Thread Panel */
     const ThreadPanel = memo(function ThreadPanel({
       thread,
@@ -874,6 +1006,7 @@ window.__ModuleLoader__.load({
       onResizeWidth,
       onFocusMain,
       onFocusThread,
+      onJumpToAnchor,
       onClose,
       onDelete,
       flashSeq,
@@ -1058,20 +1191,37 @@ window.__ModuleLoader__.load({
             ),
           ),
           thread.anchorSnippet
-            ? h('div', { className: 'dsh-thr-header-title', title: thread.anchorSnippet }, thread.anchorSnippet)
+            ? h('div', {
+                className: 'dsh-thr-header-title',
+                title: `${thread.anchorSnippet}\n${t('panel.jumpToAnchor')}`,
+                onClick: () => onJumpToAnchor(thread),
+              }, thread.anchorSnippet)
             : null,
         ),
-        h('div', { className: 'dsh-thr-starter' },
+        h('div', {
+          className: 'dsh-thr-starter',
+          title: t('panel.jumpToAnchor'),
+          onClick: (event) => {
+            if (event.target?.closest?.('.dsh-thr-starter-toggle')) return
+            const sel = typeof window !== 'undefined' && window.getSelection ? window.getSelection().toString().trim() : ''
+            if (sel) return
+            onJumpToAnchor(thread)
+          },
+        },
           h('div', { className: 'dsh-thr-starter-head' },
             h('span', { className: 'dsh-thr-starter-badge' },
               h(ThreadIcon, { size: 12 }),
               t('panel.starterLabel'),
+              h('span', { 'aria-hidden': 'true' }, '↗'),
             ),
             needsExpandToggle
               ? h('button', {
                   type: 'button',
                   className: 'dsh-thr-starter-toggle',
-                  onClick: () => setStarterExpanded(v => !v),
+                  onClick: (event) => {
+                    event.stopPropagation()
+                    setStarterExpanded(v => !v)
+                  },
                 }, starterExpanded ? t('panel.collapse') : t('panel.expand'))
               : null,
           ),
@@ -1223,6 +1373,7 @@ window.__ModuleLoader__.load({
       toastStore,
       storage,
       onDeleteThread,
+      onJumpToAnchor,
       onBackfillAnchor,
       t,
     }) {
@@ -1379,6 +1530,7 @@ window.__ModuleLoader__.load({
                   onResizeWidth: handleResizeWidth,
                   onFocusMain: handleFocusMain,
                   onFocusThread: handleFocusThread,
+                  onJumpToAnchor,
                   onClose: handleClosePanel,
                   onDelete: onDeleteThread,
                   flashSeq: flashMap[thr.id] || 0,
@@ -1609,6 +1761,108 @@ window.__ModuleLoader__.load({
         }
       }
 
+      let activeJumpToken = 0
+      let cleanupJumpHighlight = null
+      ctx.effect(() => () => {
+        activeJumpToken += 1
+        cleanupJumpHighlight?.()
+        cleanupJumpHighlight = null
+      }, 'chat-threads: jump cleanup')
+
+      const handleJumpToAnchor = async (targetThread) => {
+        if (!targetThread) return
+        const myToken = ++activeJumpToken
+        const isCancelled = () => myToken !== activeJumpToken
+        cleanupJumpHighlight?.()
+        cleanupJumpHighlight = null
+
+        const snap = threadsStore.getSnapshot()
+        const parentThread = targetThread.parentThreadId ? snap.byId.get(targetThread.parentThreadId) : null
+        const parentSessionId = targetThread.parentSessionId
+        const anchorMessageId = targetThread.anchorMessageId
+        const palette = getPaletteEntry(targetThread.colorIndex)
+
+        if (parentThread) {
+          // Anchor lives inside another thread panel: open/reveal that panel first.
+          openPanelsStore.open(parentThread.rootSessionId, parentThread.id)
+        } else {
+          // Anchor lives in the main conversation stream: ensure it is active and scrolled into view horizontally.
+          const currentMain = ctx.get('uiSession')?.adapter?.current?.getSnapshot?.()?.key
+          if (currentMain !== parentSessionId) {
+            ctx.get('uiWorkspace')?.openSession?.(parentSessionId)
+          }
+          const foundMain = findMainPanelContainer()
+          if (foundMain?.mainPanel && typeof foundMain.mainPanel.scrollTo === 'function') {
+            foundMain.mainPanel.scrollTo({ left: 0, behavior: 'smooth' })
+          }
+        }
+
+        // Wait briefly for the parent session binding to finish opening.
+        const sessions = ctx.get('sessions')
+        let binding = null
+        const openDeadline = Date.now() + 4000
+        while (!isCancelled() && Date.now() < openDeadline) {
+          binding = typeof sessions?.binding === 'function' ? sessions.binding(parentSessionId) : null
+          if (binding?.session?.getSnapshot?.()?.openState === 'open') break
+          await sleep(40)
+        }
+        if (isCancelled()) return
+
+        // If the anchor reply is outside the loaded history window, load older pages (main or parent thread).
+        const parentThreadIdForDom = parentThread ? parentThread.id : null
+        if (binding?.session && !findAnchorMarkerInDom(parentSessionId, anchorMessageId, parentThreadIdForDom, targetThread.anchorTurn)) {
+          const consumeIfNeeded = () => {
+            if (binding.session.getSnapshot?.()?.historyLoadStatus === 'pendingConsumption' && typeof binding.session.consumeOlder === 'function') {
+              binding.session.consumeOlder()
+            }
+          }
+          consumeIfNeeded()
+          if (
+            !parentThread
+            && typeof targetThread.anchorSeq === 'number'
+            && binding.session.getSnapshot?.()?.hasMore
+            && typeof binding.session.loadThrough === 'function'
+          ) {
+            await binding.session.loadThrough(targetThread.anchorSeq).catch(() => {})
+            if (isCancelled()) return
+            consumeIfNeeded()
+          }
+          let pages = 0
+          while (
+            !isCancelled()
+            && !parentThread
+            && pages < 12
+            && !findAnchorMarkerInDom(parentSessionId, anchorMessageId, parentThreadIdForDom, targetThread.anchorTurn)
+            && binding.session.getSnapshot?.()?.hasMore
+          ) {
+            pages += 1
+            if (typeof binding.session.loadOlder !== 'function') break
+            await binding.session.loadOlder().catch(() => {})
+            if (isCancelled()) return
+            consumeIfNeeded()
+            await nextAnimationFrame()
+          }
+        }
+        if (isCancelled()) return
+
+        // Wait for the anchor DOM node to appear in its owning container.
+        let markerEl = null
+        const domDeadline = Date.now() + 2600
+        while (!isCancelled() && Date.now() < domDeadline) {
+          markerEl = findAnchorMarkerInDom(parentSessionId, anchorMessageId, parentThreadIdForDom, targetThread.anchorTurn)
+          if (markerEl) break
+          await nextAnimationFrame()
+        }
+        if (isCancelled() || !markerEl) return
+
+        await nextAnimationFrame()
+        if (isCancelled() || !markerEl.isConnected) return
+
+        const tailRow = markerEl.closest('[data-chat-flow-kind="turn-tail"]') || markerEl.closest('[data-turn-tail]') || markerEl
+        const replyEl = findAssistantReplyElement(tailRow, targetThread.anchorTurn) || tailRow
+        cleanupJumpHighlight = scrollAndHighlightAnchor(replyEl, palette.bright)
+      }
+
       const handleDeleteThread = (targetThread) => {
         if (!targetThread) return
         const removed = threadsStore.removeCascade(targetThread.id)
@@ -1676,6 +1930,7 @@ window.__ModuleLoader__.load({
             toastStore,
             storage,
             onDeleteThread: handleDeleteThread,
+            onJumpToAnchor: handleJumpToAnchor,
             onBackfillAnchor: handleBackfillAnchor,
           }),
         }, ThreadDockBridge))
