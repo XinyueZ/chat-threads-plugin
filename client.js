@@ -239,8 +239,8 @@ window.__ModuleLoader__.load({
       /* Slack-style Thread Starter (Anchor AI Reply) card — click anywhere except Expand/Collapse to jump to anchor */
       `.dsh-thr-starter { flex: none; margin: 10px 12px 2px 12px; padding: 9px 11px 9px 12px; border-radius: var(--dsw-radius-md, 10px); border: 1px solid var(--dsh-thr-border); border-left: 3.5px solid var(--dsh-thr-accent); background: var(--dsh-thr-soft); display: flex; flex-direction: column; gap: 5px; min-width: 0; cursor: pointer; transition: filter 110ms ease, box-shadow 110ms ease, border-color 110ms ease; }`,
       `@media (hover: hover) { .dsh-thr-starter:hover { border-color: var(--dsh-thr-accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--dsh-thr-accent) 18%, transparent); } }`,
-      `@keyframes dsh-thr-jump-pulse { 0% { background-color: transparent; box-shadow: 0 0 0 0 transparent; } 18% { background-color: color-mix(in srgb, var(--dsh-thr-jump-accent, #3B82F6) 18%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--dsh-thr-jump-accent, #3B82F6) 18%, transparent); } 72% { background-color: color-mix(in srgb, var(--dsh-thr-jump-accent, #3B82F6) 11%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--dsh-thr-jump-accent, #3B82F6) 11%, transparent); } 100% { background-color: transparent; box-shadow: 0 0 0 0 transparent; } }`,
-      `.dsh-thr-jump-highlight { border-radius: var(--dsw-radius-md, 10px); animation: dsh-thr-jump-pulse 1850ms ease-out; }`,
+      `@keyframes dsh-thr-jump-pulse { 0% { background-color: transparent; box-shadow: 0 0 0 0 transparent; } 16% { background-color: color-mix(in srgb, var(--dsh-thr-jump-accent, #3B82F6) 24%, transparent); box-shadow: 0 0 0 2px var(--dsh-thr-jump-accent, #3B82F6), 0 0 0 7px color-mix(in srgb, var(--dsh-thr-jump-accent, #3B82F6) 22%, transparent); } 70% { background-color: color-mix(in srgb, var(--dsh-thr-jump-accent, #3B82F6) 14%, transparent); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--dsh-thr-jump-accent, #3B82F6) 72%, transparent), 0 0 0 6px color-mix(in srgb, var(--dsh-thr-jump-accent, #3B82F6) 14%, transparent); } 100% { background-color: transparent; box-shadow: 0 0 0 0 transparent; } }`,
+      `.dsh-thr-jump-highlight { border-radius: var(--dsw-radius-md, 10px); animation: dsh-thr-jump-pulse 1950ms ease-out; }`,
       `.dsh-thr-starter-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }`,
       `.dsh-thr-starter-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: var(--dsh-thr-accent); letter-spacing: 0.01em; }`,
       `.dsh-thr-starter-toggle { border: none; background: transparent; padding: 1px 6px; border-radius: var(--dsw-radius-xs, 4px); color: var(--dsh-thr-accent); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }`,
@@ -1101,7 +1101,7 @@ window.__ModuleLoader__.load({
       return document.querySelector(exactSelector)
     }
 
-    function scrollAndHighlightAnchor(targetEl, accentColor) {
+    function scrollAndHighlightAnchor(targetEl, accentColor, { alignTo = 'top', extraHighlightEls = [] } = {}) {
       if (!targetEl) return () => {}
       const scroller = targetEl.closest('[data-conversation-scroll]')
       const reducedMotion = typeof window !== 'undefined'
@@ -1113,8 +1113,17 @@ window.__ModuleLoader__.load({
         if (!scroller || !scroller.isConnected || !targetEl.isConnected) return null
         const scrollerRect = scroller.getBoundingClientRect()
         const targetRect = targetEl.getBoundingClientRect()
-        const rawTop = scroller.scrollTop + (targetRect.top - scrollerRect.top) - 24
         const maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+        let rawTop
+        if (alignTo === 'bottom') {
+          const composerSeat = scroller.querySelector(':scope > [data-composer-seat]') || scroller.querySelector('[data-composer-seat]')
+          const composerH = composerSeat ? Math.round(composerSeat.getBoundingClientRect().height) : 140
+          const visibleBand = Math.max(120, scroller.clientHeight - composerH)
+          const targetBottomInScroll = scroller.scrollTop + (targetRect.bottom - scrollerRect.top)
+          rawTop = targetBottomInScroll - (visibleBand - 28)
+        } else {
+          rawTop = scroller.scrollTop + (targetRect.top - scrollerRect.top) - 24
+        }
         return Math.max(0, Math.min(rawTop, maxTop))
       }
 
@@ -1128,7 +1137,7 @@ window.__ModuleLoader__.load({
             scroller.scrollTop = clamped
           }
         } else if (typeof targetEl.scrollIntoView === 'function') {
-          targetEl.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' })
+          targetEl.scrollIntoView({ block: alignTo === 'bottom' ? 'end' : 'start', behavior: smooth ? 'smooth' : 'auto' })
         }
       }
 
@@ -1146,23 +1155,30 @@ window.__ModuleLoader__.load({
         if (desired !== null && Math.abs(scroller.scrollTop - desired) > 48) align(false)
       }, useSmooth ? 480 : 200)
 
-      if (accentColor && targetEl.style) {
-        targetEl.style.setProperty('--dsh-thr-jump-accent', accentColor)
+      const highlightSet = new Set([targetEl])
+      for (const extra of extraHighlightEls) {
+        if (extra && extra.isConnected) highlightSet.add(extra)
       }
-      targetEl.classList.remove('dsh-thr-jump-highlight')
-      void targetEl.offsetWidth
-      targetEl.classList.add('dsh-thr-jump-highlight')
+      const highlightEls = Array.from(highlightSet)
+      for (const el of highlightEls) {
+        if (accentColor && el.style) el.style.setProperty('--dsh-thr-jump-accent', accentColor)
+        el.classList.remove('dsh-thr-jump-highlight')
+        void el.offsetWidth
+        el.classList.add('dsh-thr-jump-highlight')
+      }
 
       const cleanup = () => {
         clearTimeout(driftTimer)
         clearTimeout(highlightTimer)
-        targetEl.classList.remove('dsh-thr-jump-highlight')
-        if (targetEl.style) targetEl.style.removeProperty('--dsh-thr-jump-accent')
+        for (const el of highlightEls) {
+          el.classList.remove('dsh-thr-jump-highlight')
+          if (el.style) el.style.removeProperty('--dsh-thr-jump-accent')
+        }
         if (scroller) {
           for (const ev of intentEvents) scroller.removeEventListener(ev, markInteracted, true)
         }
       }
-      const highlightTimer = setTimeout(cleanup, 1950)
+      const highlightTimer = setTimeout(cleanup, 2000)
       return cleanup
     }
 
@@ -2586,7 +2602,10 @@ window.__ModuleLoader__.load({
 
         const tailRow = markerEl.closest('[data-chat-flow-kind="turn-tail"]') || markerEl.closest('[data-turn-tail]') || markerEl
         const replyEl = findAssistantReplyElement(tailRow, targetThread.anchorTurn) || tailRow
-        cleanupJumpHighlight = scrollAndHighlightAnchor(replyEl, palette.bright)
+        cleanupJumpHighlight = scrollAndHighlightAnchor(tailRow, palette.bright, {
+          alignTo: 'bottom',
+          extraHighlightEls: replyEl !== tailRow ? [replyEl] : [],
+        })
       }
 
       const handleChangeColor = (targetThread, hexOrNull) => {
