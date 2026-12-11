@@ -41,8 +41,38 @@ window.__ModuleLoader__.load({
     const API_ANCHOR_PATH = '/api/chat-threads/anchor'
     const PANEL_CONV_SLOT = 'chatThreads.panel.conversation'
     const DEFAULT_PANEL_WIDTH = 440
-    const MIN_PANEL_WIDTH = 320
-    const MAX_PANEL_WIDTH = 760
+    const MIN_PANEL_WIDTH = 280
+    const MIN_MAIN_WIDTH = 360
+    const MAX_PANEL_WIDTH_FALLBACK = 1600
+    const GOLDEN_MAJOR = (Math.sqrt(5) - 1) / 2 // ≈ 0.618034 (Main conversation)
+    const GOLDEN_MINOR = 1 - GOLDEN_MAJOR        // ≈ 0.381966 (All Thread panels combined)
+
+    function getMaxPanelWidth(viewportWidth) {
+      const vw = typeof viewportWidth === 'number' && Number.isFinite(viewportWidth) && viewportWidth > 0
+        ? viewportWidth
+        : (typeof window !== 'undefined' && Number.isFinite(window.innerWidth) ? window.innerWidth : MAX_PANEL_WIDTH_FALLBACK)
+      return Math.max(960, Math.round(vw * 0.92))
+    }
+
+    function clampPanelWidth(rawWidth, viewportWidth) {
+      const num = Number(rawWidth)
+      if (!Number.isFinite(num)) return DEFAULT_PANEL_WIDTH
+      return Math.max(MIN_PANEL_WIDTH, Math.min(getMaxPanelWidth(viewportWidth), Math.round(num)))
+    }
+
+    function computeGoldenLayout(containerWidth, panelCount) {
+      const count = Math.max(1, Math.trunc(panelCount || 1))
+      const totalW = typeof containerWidth === 'number' && Number.isFinite(containerWidth) && containerWidth > 0
+        ? Math.floor(containerWidth)
+        : 0
+      if (totalW <= 0) {
+        return { mainWidth: null, panelWidth: DEFAULT_PANEL_WIDTH }
+      }
+      const mainWidth = Math.max(MIN_MAIN_WIDTH, Math.round(totalW * GOLDEN_MAJOR))
+      const threadBudget = Math.max(MIN_PANEL_WIDTH, totalW - mainWidth)
+      const panelWidth = Math.max(MIN_PANEL_WIDTH, Math.floor(threadBudget / count))
+      return { mainWidth, panelWidth }
+    }
     const SNIPPET_MAX_CHARS = 96
 
     /* Vibrant, high-contrast lineage colors (crisp in both light & dark themes) */
@@ -96,7 +126,7 @@ window.__ModuleLoader__.load({
         'panel.subThreads': '当前 Thread 内包含 {n} 个嵌套子线程',
         'panel.focusMain': '回到主对话流',
         'panel.focusAncestor': '定位或打开 {label}',
-        'panel.resize': '拖动调整 Thread 面板宽度',
+        'panel.resize': '左右拖动自由调整宽度（双击恢复 61.8% : 38.2% 黄金分割）',
         'panel.loading': '正在加载 Thread 对话…',
         'panel.color': '自定义 Thread 颜色',
         'panel.colorCustom': '自定义',
@@ -129,7 +159,7 @@ window.__ModuleLoader__.load({
         'panel.subThreads': 'Contains {n} nested thread(s) inside this thread',
         'panel.focusMain': 'Scroll to main conversation',
         'panel.focusAncestor': 'Focus or open {label}',
-        'panel.resize': 'Drag to resize thread panel',
+        'panel.resize': 'Drag to resize (double-click for 61.8% : 38.2% golden ratio)',
         'panel.loading': 'Loading thread conversation…',
         'panel.color': 'Customize thread color',
         'panel.colorCustom': 'Custom',
@@ -160,6 +190,7 @@ window.__ModuleLoader__.load({
       /* Horizontal multi-column workspace layout when one or more Thread Panels are open */
       `.dsh-threads-row-layout { flex-direction: row !important; align-items: stretch !important; overflow-x: auto !important; overflow-y: hidden !important; }`,
       `.dsh-threads-row-layout > [data-slot="main"] { flex: 1 0 460px !important; min-width: 420px !important; height: 100% !important; min-height: 0 !important; display: flex !important; flex-direction: column !important; }`,
+      `.dsh-threads-row-layout[data-dsh-threads-golden="true"] > [data-slot="main"] { flex: 0 0 var(--dsh-thr-main-width, 61.8%) !important; width: var(--dsh-thr-main-width, 61.8%) !important; min-width: 360px !important; }`,
       `.dsh-threads-dock-host { flex: 0 0 auto; display: flex; flex-direction: row; align-items: stretch; height: 100%; min-height: 0; }`,
       `.dsh-threads-dock { display: flex; flex-direction: row; align-items: stretch; height: 100%; min-height: 0; }`,
 
@@ -169,9 +200,18 @@ window.__ModuleLoader__.load({
       `@keyframes dsh-thr-flash { 0% { box-shadow: inset 0 0 0 2px var(--dsh-thr-accent, #3B82F6); } 100% { box-shadow: inset 0 0 0 0 transparent; } }`,
       `.dsh-thr-panel[data-flash="true"] { animation: dsh-thr-flash 950ms ease-out; }`,
 
-      /* Left-edge resize handle on each Thread Panel */
-      `.dsh-thr-resize-handle { position: absolute; top: 0; bottom: 0; left: -3px; width: 7px; z-index: 6; cursor: col-resize; background: transparent; transition: background-color 120ms ease; }`,
-      `.dsh-thr-resize-handle:hover, .dsh-thr-resize-handle[data-dragging="true"] { background: color-mix(in srgb, var(--dsh-thr-accent, #3B82F6) 45%, transparent); }`,
+      /* Left & Right edge resize handles on every Thread Panel (generous 10px unclipped hit target) */
+      `.dsh-thr-resize-handle { position: absolute; top: 0; bottom: 0; width: 10px; z-index: 15; cursor: col-resize; background: transparent; touch-action: none; user-select: none; }`,
+      `.dsh-thr-resize-handle[data-side="left"] { left: 0; }`,
+      `.dsh-thr-resize-handle[data-side="right"] { right: 0; }`,
+      `.dsh-thr-resize-handle::after { content: ""; position: absolute; top: 0; bottom: 0; width: 3px; background: transparent; transition: background-color 120ms ease; }`,
+      `.dsh-thr-resize-handle[data-side="left"]::after { left: 0; }`,
+      `.dsh-thr-resize-handle[data-side="right"]::after { right: 0; }`,
+      `.dsh-thr-resize-handle:hover::after, .dsh-thr-resize-handle[data-dragging="true"]::after { background: var(--dsh-thr-accent, #3B82F6); }`,
+      `.dsh-thr-resize-badge { position: absolute; top: 50%; transform: translateY(-50%); z-index: 20; padding: 3px 8px; border-radius: 999px; background: var(--dsh-thr-accent, #3B82F6); color: #FFFFFF; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28); pointer-events: none; white-space: nowrap; }`,
+      `.dsh-thr-resize-badge[data-side="left"] { left: 10px; }`,
+      `.dsh-thr-resize-badge[data-side="right"] { right: 10px; }`,
+      `.dsh-thr-panel .dsh-thr-rail-host { right: 14px; }`,
 
       /* Vibrant color-coded panel header */
       `.dsh-thr-header { flex: none; display: flex; flex-direction: column; gap: 5px; padding: 9px 12px 9px 14px; background: var(--dsh-thr-soft); border-bottom: 1px solid var(--dsh-thr-border); min-width: 0; }`,
@@ -323,6 +363,10 @@ window.__ModuleLoader__.load({
 
     function safeStorageSet(storage, key, value) {
       try { if (storage) storage.setItem(key, value) } catch {}
+    }
+
+    function safeStorageRemove(storage, key) {
+      try { if (storage) storage.removeItem(key) } catch {}
     }
 
     function generateThreadId() {
@@ -1454,8 +1498,11 @@ window.__ModuleLoader__.load({
       const [starterExpanded, setStarterExpanded] = useState(false)
       const [confirmDelete, setConfirmDelete] = useState(false)
       const [flashing, setFlashing] = useState(false)
-      const [dragging, setDragging] = useState(false)
+      const [draggingSide, setDraggingSide] = useState(null)
       const panelRef = useRef(null)
+      const dragCleanupRef = useRef(null)
+
+      useEffect(() => () => { dragCleanupRef.current?.() }, [])
       const backfilledRef = useRef(false)
 
       const palette = resolveThreadPalette(thread)
@@ -1524,31 +1571,72 @@ window.__ModuleLoader__.load({
         return () => clearTimeout(timer)
       }, [confirmDelete])
 
-      /* Left-edge drag resize */
-      const handleResizePointerDown = useCallback((event) => {
+      /* Left & Right edge drag resize (synchronized globally across all open Thread Panels) */
+      const startEdgeResize = useCallback((side, event) => {
         if (event.button !== 0) return
         event.preventDefault()
+        event.stopPropagation()
+        dragCleanupRef.current?.()
         const handleEl = event.currentTarget
+        const pointerId = event.pointerId
         const startX = event.clientX
-        const startWidth = width
-        setDragging(true)
-        try { handleEl.setPointerCapture(event.pointerId) } catch {}
+        const startWidth = panelRef.current?.getBoundingClientRect?.().width || width
+        const prevCursor = typeof document !== 'undefined' ? document.body.style.cursor : ''
+        const prevSelect = typeof document !== 'undefined' ? document.body.style.userSelect : ''
+        if (typeof document !== 'undefined') {
+          document.body.style.cursor = 'col-resize'
+          document.body.style.userSelect = 'none'
+        }
+        setDraggingSide(side)
+        try { handleEl.setPointerCapture(pointerId) } catch {}
 
+        let rafId = null
+        let latestX = startX
+        const applyWidth = (clientX) => {
+          const dx = side === 'left' ? (startX - clientX) : (clientX - startX)
+          onResizeWidth(clampPanelWidth(startWidth + dx))
+        }
         const onMove = (e) => {
-          const dx = startX - e.clientX
-          const next = Math.max(MIN_PANEL_WIDTH, Math.min(MAX_PANEL_WIDTH, Math.round(startWidth + dx)))
-          onResizeWidth(thread.id, next)
+          if (e.pointerId !== undefined && e.pointerId !== pointerId) return
+          latestX = e.clientX
+          if (typeof requestAnimationFrame === 'function') {
+            if (rafId === null) {
+              rafId = requestAnimationFrame(() => {
+                rafId = null
+                applyWidth(latestX)
+              })
+            }
+          } else {
+            applyWidth(latestX)
+          }
         }
-        const onUp = () => {
-          setDragging(false)
-          window.removeEventListener('pointermove', onMove)
-          window.removeEventListener('pointerup', onUp)
-          window.removeEventListener('pointercancel', onUp)
+        const finish = () => {
+          if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(rafId)
+            rafId = null
+          }
+          setDraggingSide(null)
+          if (typeof document !== 'undefined') {
+            document.body.style.cursor = prevCursor
+            document.body.style.userSelect = prevSelect
+          }
+          try { if (handleEl.hasPointerCapture?.(pointerId)) handleEl.releasePointerCapture(pointerId) } catch {}
+          window.removeEventListener('pointermove', onMove, true)
+          window.removeEventListener('pointerup', finish, true)
+          window.removeEventListener('pointercancel', finish, true)
+          dragCleanupRef.current = null
         }
-        window.addEventListener('pointermove', onMove)
-        window.addEventListener('pointerup', onUp)
-        window.addEventListener('pointercancel', onUp)
-      }, [width, onResizeWidth, thread.id])
+        dragCleanupRef.current = finish
+        window.addEventListener('pointermove', onMove, true)
+        window.addEventListener('pointerup', finish, true)
+        window.addEventListener('pointercancel', finish, true)
+      }, [width, onResizeWidth])
+
+      const handleResetWidth = useCallback((event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        onResizeWidth(null)
+      }, [onResizeWidth])
 
       const starterText = thread.anchorText || thread.anchorSnippet || ''
       const needsExpandToggle = starterText.length > 220 || starterText.split('\n').length > 4
@@ -1570,10 +1658,23 @@ window.__ModuleLoader__.load({
       },
         h('div', {
           className: 'dsh-thr-resize-handle',
+          'data-side': 'left',
           title: t('panel.resize'),
-          'data-dragging': dragging ? 'true' : undefined,
-          onPointerDown: handleResizePointerDown,
+          'data-dragging': draggingSide === 'left' ? 'true' : undefined,
+          onPointerDown: e => startEdgeResize('left', e),
+          onDoubleClick: handleResetWidth,
         }),
+        h('div', {
+          className: 'dsh-thr-resize-handle',
+          'data-side': 'right',
+          title: t('panel.resize'),
+          'data-dragging': draggingSide === 'right' ? 'true' : undefined,
+          onPointerDown: e => startEdgeResize('right', e),
+          onDoubleClick: handleResetWidth,
+        }),
+        draggingSide
+          ? h('div', { className: 'dsh-thr-resize-badge', 'data-side': draggingSide }, `${width}px`)
+          : null,
         h('div', { className: 'dsh-thr-panel-accent-bar', 'aria-hidden': 'true' }),
         h('header', { className: 'dsh-thr-header' },
           h('div', { className: 'dsh-thr-header-top' },
@@ -1847,11 +1948,29 @@ window.__ModuleLoader__.load({
       const hostRef = useRef(null)
       const mainPanelRef = useRef(null)
       const [flashMap, setFlashMap] = useState({})
-      const [widthsById, setWidthsById] = useState(() => ({}))
-      const defaultWidthRef = useRef((() => {
-        const saved = Number(safeStorageGet(storage, PANEL_WIDTH_KEY))
-        return Number.isFinite(saved) && saved >= MIN_PANEL_WIDTH && saved <= MAX_PANEL_WIDTH ? saved : DEFAULT_PANEL_WIDTH
-      })())
+      /* null = dynamic Golden Ratio mode (Main 61.8% : Threads 38.2% equally divided); number = manual pixel width */
+      const [customWidth, setCustomWidth] = useState(() => {
+        const saved = safeStorageGet(storage, PANEL_WIDTH_KEY)
+        if (!saved || saved === 'auto') return null
+        const parsed = Number(saved)
+        return Number.isFinite(parsed) && parsed >= MIN_PANEL_WIDTH ? clampPanelWidth(parsed) : null
+      })
+      const [containerWidth, setContainerWidth] = useState(0)
+
+      useEffect(() => {
+        if (typeof window === 'undefined') return
+        const onStorage = (event) => {
+          if (event.key !== PANEL_WIDTH_KEY) return
+          if (!event.newValue || event.newValue === 'auto') {
+            setCustomWidth(null)
+          } else {
+            const parsed = Number(event.newValue)
+            if (Number.isFinite(parsed)) setCustomWidth(clampPanelWidth(parsed))
+          }
+        }
+        window.addEventListener('storage', onStorage)
+        return () => window.removeEventListener('storage', onStorage)
+      }, [])
 
       const openThreads = useMemo(() => {
         if (!mainSessionId || activePanelId !== null) return []
@@ -1900,9 +2019,14 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (typeof document === 'undefined') return
 
+        let resizeObserver = null
         const detach = () => {
+          resizeObserver?.disconnect()
+          resizeObserver = null
           if (mainPanelRef.current) {
             mainPanelRef.current.classList.remove('dsh-threads-row-layout')
+            mainPanelRef.current.removeAttribute('data-dsh-threads-golden')
+            mainPanelRef.current.style.removeProperty('--dsh-thr-main-width')
             mainPanelRef.current = null
           }
           if (hostRef.current && hostRef.current.parentElement) {
@@ -1926,6 +2050,15 @@ window.__ModuleLoader__.load({
           }
           mainPanelRef.current = mainPanel
           mainPanel.classList.add('dsh-threads-row-layout')
+          const measure = () => {
+            const w = Math.floor(mainPanel.clientWidth || mainPanel.getBoundingClientRect?.().width || 0)
+            if (w > 0) setContainerWidth(prev => (prev === w ? prev : w))
+          }
+          measure()
+          if (!resizeObserver && typeof ResizeObserver === 'function') {
+            resizeObserver = new ResizeObserver(measure)
+            resizeObserver.observe(mainPanel)
+          }
 
           if (!hostRef.current) {
             const el = document.createElement('div')
@@ -1975,10 +2108,35 @@ window.__ModuleLoader__.load({
         }
       }, [openSnap.focusSignal, hasOpenPanels])
 
-      const handleResizeWidth = useCallback((threadId, nextWidth) => {
-        defaultWidthRef.current = nextWidth
-        safeStorageSet(storage, PANEL_WIDTH_KEY, String(nextWidth))
-        setWidthsById(prev => ({ ...prev, [threadId]: nextWidth }))
+      const isGoldenMode = customWidth === null
+      const goldenLayout = useMemo(
+        () => computeGoldenLayout(containerWidth, openThreads.length),
+        [containerWidth, openThreads.length],
+      )
+      const panelWidth = isGoldenMode ? goldenLayout.panelWidth : customWidth
+
+      /* Apply exact 61.8% Main width while in dynamic Golden Ratio mode */
+      useEffect(() => {
+        const el = mainPanelRef.current
+        if (!el || !hasOpenPanels) return
+        if (isGoldenMode && goldenLayout.mainWidth !== null) {
+          el.setAttribute('data-dsh-threads-golden', 'true')
+          el.style.setProperty('--dsh-thr-main-width', `${goldenLayout.mainWidth}px`)
+        } else {
+          el.removeAttribute('data-dsh-threads-golden')
+          el.style.removeProperty('--dsh-thr-main-width')
+        }
+      }, [hasOpenPanels, dockHost, isGoldenMode, goldenLayout.mainWidth])
+
+      const handleResizeWidth = useCallback((nextWidth) => {
+        if (nextWidth === null) {
+          safeStorageRemove(storage, PANEL_WIDTH_KEY)
+          setCustomWidth(null)
+          return
+        }
+        const clamped = clampPanelWidth(nextWidth)
+        safeStorageSet(storage, PANEL_WIDTH_KEY, String(clamped))
+        setCustomWidth(clamped)
       }, [storage])
 
       const handleFocusMain = useCallback(() => {
@@ -2004,7 +2162,6 @@ window.__ModuleLoader__.load({
                 const lineage = getLineage(threadsSnap, thr.id)
                 const subtreeTotal = threadsSnap.subtreeCountById.get(thr.id) || 1
                 const nestedCount = Math.max(0, subtreeTotal - 1)
-                const panelWidth = widthsById[thr.id] || defaultWidthRef.current
                 return h(ThreadPanel, {
                   key: thr.id,
                   thread: thr,
@@ -2546,6 +2703,12 @@ window.__ModuleLoader__.load({
         normalizeHexColor,
         resolveThreadPalette,
         RAIL_PAGE_SIZE,
+        DEFAULT_PANEL_WIDTH,
+        MIN_PANEL_WIDTH,
+        GOLDEN_MAJOR,
+        GOLDEN_MINOR,
+        clampPanelWidth,
+        computeGoldenLayout,
         getDirectThreadsForSession,
         paginateThreadDots,
         STORAGE_KEY,

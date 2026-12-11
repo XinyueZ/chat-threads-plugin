@@ -249,6 +249,35 @@ test('dots rail helpers: chronological top-to-bottom sorting and 5-dot sliding p
   assert.equal(p2.remainingBelow, 0)
 })
 
+test('panel width clamping: allows wide viewport resizing and falls back safely', () => {
+  const { clampPanelWidth, DEFAULT_PANEL_WIDTH, MIN_PANEL_WIDTH } = loadClientInternals()
+  assert.equal(clampPanelWidth(100, 1440), MIN_PANEL_WIDTH)
+  assert.equal(clampPanelWidth(920, 1440), 920)
+  assert.equal(clampPanelWidth(2500, 1440), Math.round(1440 * 0.92))
+  assert.equal(clampPanelWidth(900, 800), 900)
+  assert.equal(clampPanelWidth('bad', 1440), DEFAULT_PANEL_WIDTH)
+})
+
+test('golden ratio default layout: 61.8% Main : 38.2% Threads equally divided with 280px floor', () => {
+  const { computeGoldenLayout, MIN_PANEL_WIDTH, GOLDEN_MAJOR } = loadClientInternals()
+
+  // 1 panel on 1400px workspace: exact 61.8% Main + 38.2% Thread (sums to 1400px)
+  const one = computeGoldenLayout(1400, 1)
+  assert.equal(one.mainWidth, Math.round(1400 * GOLDEN_MAJOR))
+  assert.equal(one.mainWidth + one.panelWidth, 1400)
+
+  // 2 panels on wide 2000px workspace: Main ≈ 1236px, Threads budget = 764px -> 382px each (exact equal split)
+  const twoWide = computeGoldenLayout(2000, 2)
+  assert.equal(twoWide.mainWidth, Math.round(2000 * GOLDEN_MAJOR))
+  assert.equal(twoWide.panelWidth, Math.floor((2000 - twoWide.mainWidth) / 2))
+  assert.ok(twoWide.panelWidth > MIN_PANEL_WIDTH)
+
+  // 3 panels on 1200px workspace: budget 458 / 3 = 152 < 280 -> floors at MIN_PANEL_WIDTH (280px) each
+  const three = computeGoldenLayout(1200, 3)
+  assert.equal(three.mainWidth, Math.round(1200 * GOLDEN_MAJOR))
+  assert.equal(three.panelWidth, MIN_PANEL_WIDTH)
+})
+
 test('openPanelsStore: Option B independent columns appended right and closed individually', () => {
   const { createOpenPanelsStore } = loadClientInternals()
   const storage = createMemoryStorage()
