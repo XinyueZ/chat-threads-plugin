@@ -197,6 +197,58 @@ test('client store: customColor persists in localStorage and overrides default p
   assert.equal(resolveThreadPalette(reloaded.getSnapshot().byId.get('thr-c1')).bright, '#3B82F6')
 })
 
+test('dots rail helpers: chronological top-to-bottom sorting and 5-dot sliding pagination', () => {
+  const { createThreadsStore, getDirectThreadsForSession, paginateThreadDots } = loadClientInternals()
+  const store = createThreadsStore(createMemoryStorage())
+
+  // Insert 12 direct threads in main-1 out of seq order + 1 nested thread in sess-1
+  const seqs = [30, 10, 50, 20, 40, 80, 60, 70, 90, 110, 100, 120]
+  seqs.forEach((seq, idx) => {
+    store.add({
+      id: `thr-${idx + 1}`, rootSessionId: 'main-1', parentSessionId: 'main-1', parentThreadId: null,
+      anchorMessageId: `msg-${idx + 1}`, anchorSeq: seq, threadSessionId: `sess-${idx + 1}`,
+      label: `T${idx + 1}`, colorIndex: idx % 8, depth: 1, createdAt: 1000 + idx,
+    })
+  })
+  store.add({
+    id: 'thr-nested', rootSessionId: 'main-1', parentSessionId: 'sess-1', parentThreadId: 'thr-1',
+    anchorMessageId: 'msg-n1', anchorSeq: 5, threadSessionId: 'sess-n1', label: 'T1.1', colorIndex: 2, depth: 2, createdAt: 2000,
+  })
+
+  // Main stream lists only its 12 direct threads sorted ascending by anchorSeq
+  const mainList = getDirectThreadsForSession(store.getSnapshot(), 'main-1')
+  assert.equal(mainList.length, 12)
+  assert.deepEqual(mainList.map(x => x.anchorSeq), [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120])
+
+  // Thread sess-1 lists only its own 1 direct nested thread
+  const subList = getDirectThreadsForSession(store.getSnapshot(), 'sess-1')
+  assert.equal(subList.length, 1)
+  assert.equal(subList[0].id, 'thr-nested')
+
+  // Page 0: first 5 dots (seqs 10..50), hasPrev=false, hasNext=true, remainingBelow=7
+  const p0 = paginateThreadDots(mainList, 0, 5)
+  assert.equal(p0.totalPages, 3)
+  assert.deepEqual(p0.items.map(x => x.anchorSeq), [10, 20, 30, 40, 50])
+  assert.equal(p0.hasPrev, false)
+  assert.equal(p0.hasNext, true)
+  assert.equal(p0.remainingBelow, 7)
+
+  // Page 1: next 5 dots (seqs 60..100), hasPrev=true, hasNext=true
+  const p1 = paginateThreadDots(mainList, 1, 5)
+  assert.deepEqual(p1.items.map(x => x.anchorSeq), [60, 70, 80, 90, 100])
+  assert.equal(p1.hasPrev, true)
+  assert.equal(p1.hasNext, true)
+  assert.equal(p1.remainingAbove, 5)
+  assert.equal(p1.remainingBelow, 2)
+
+  // Page 2: final 2 dots (seqs 110, 120), hasPrev=true, hasNext=false
+  const p2 = paginateThreadDots(mainList, 2, 5)
+  assert.deepEqual(p2.items.map(x => x.anchorSeq), [110, 120])
+  assert.equal(p2.hasPrev, true)
+  assert.equal(p2.hasNext, false)
+  assert.equal(p2.remainingBelow, 0)
+})
+
 test('openPanelsStore: Option B independent columns appended right and closed individually', () => {
   const { createOpenPanelsStore } = loadClientInternals()
   const storage = createMemoryStorage()

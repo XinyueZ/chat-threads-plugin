@@ -32,6 +32,10 @@ Every finalized AI reply — both in the main conversation stream and inside any
 - **Independent right-side multi-column panels**: Each opened thread appends an independent, resizable panel to the right of the main conversation (`Main | T1 | T1.1 | T2 | ...`). Closing any panel leaves other open panels untouched and preserves the thread record.
 - **Slack-style topic view & click-to-jump**: Each thread panel displays the anchor AI reply as a collapsible topic card at the top, followed only by new exchanges inside that thread (`setInheritedHistoryFolded(true)`). Clicking the topic card (outside **Show full / Collapse**) or the header snippet jumps straight to the originating AI reply — whether in the main stream or inside a parent thread panel — and highlights it. Inside every thread, tool calls, streaming, model switching, permissions, and attachments work identically to the main conversation.
 - **Vibrant customizable lineage headers**: Every thread panel header features a bright accent bar, clickable lineage breadcrumbs (`Main › T1 › T1.1`), a `+N` nested-thread badge with an instant floating tooltip, and a **color palette picker** (16 vibrant presets + arbitrary custom hex color + reset) that syncs across all panels, counters, and headers.
+- **Floating Quick-Jump Dots Pill**: In both the main conversation and every thread panel, whenever at least one AI reply has a thread, a compact Apple-style frosted-glass vertical pill floats right-center-aligned on the right edge. Each colored dot matches its thread color and displays the subtree count; hovering reveals a floating card with the thread label, subtree count, and reply snippet, while clicking smoothly scrolls to and highlights that AI reply in place (with up/down 5-dot pagination when more than 5 threads exist):
+
+  ![Floating vertical thread dots pill on the right edge](docs/thread-dots-rail.png)
+
 - **Main-view thread highlighting & one-click dock**: When jumping directly into a thread in the main view (for example from a bookmark in Favorites), the header highlights the thread breadcrumb in its matching bright color and offers a **Dock right** button to return to the main stream while opening the thread in the right dock.
 
 ### 3. Context & Isolation Model
@@ -77,6 +81,10 @@ npm test
 - **右侧独立多栏持续展开**：每打开一个 Thread 都会在主对话右侧持续追加一列独立面板（`主对话 | T1 | T1.1 | T2 | ...`），各面板左侧支持拖拽调整宽度，超出视口时支持横向滚动；关闭某个面板不会连带关闭其他面板，并保留该 Thread 记录（标题栏同时提供两步确认的删除 Thread 按钮）。
 - **Slack 风格主题起点 + 点击直达锚点回答**：面板顶部以鲜亮边框卡片展示作为起点的那条 AI 回答（支持展开/收起全文），点击卡片除「展开全文 / 收起」外的任意区域或标题摘要行，即可平滑跳转并高亮定位到启动该 Thread 的原 AI 回答（兼容主对话流及嵌套父 Thread）；下方仅展示该 Thread 内新产生的对话（自动折叠分叉前的重复历史），且工具调用、流式输出、模型切换、权限控制、附件上传等能力与主对话流完全一致。
 - **鲜亮可定制彩色血缘标题栏**：每个 Thread 面板顶部均带有鲜亮主题色条、可点击的血缘路径胶囊（例如 `主对话 › T1 › T1.1`）、带即时悬浮提示的 `+N` 子线程数徽标，以及标题栏**调色板**（16 色高区分度预设 + 任意自定义取色器 + 恢复默认），配色修改实时同步至全部关联面板、按钮徽标与主视图 Header。
+- **右侧悬浮红绿灯胶囊快速导航**：无论在主对话流还是任意 Thread 面板内，只要存在至少 1 条带 Thread 的 AI 回答，右侧垂直居中即会常驻浮现一个 Apple 风格的磨砂玻璃胶囊。每个彩色圆点实时同步对应 Thread 的颜色并在中央展示子树总数；鼠标悬停在左侧即时飘出提示卡片（含 Thread 编号、子树数量与回答摘要），点击则原地平滑跳转并高亮该 AI 回答（不改动右侧面板）；默认展示 5 个圆点，超过 5 个时可通过上下箭头每页 5 个循环翻页：
+
+  ![右侧垂直居中悬浮的彩色圆点胶囊导航](docs/thread-dots-rail.png)
+
 - **主视图跳转高亮与一键「右侧展开」**：当从收藏夹等入口直接跳转到某个 Thread 并覆盖显示在主视图时，顶部 Header 面包屑会以该 Thread 同款鲜亮主题色高亮显示，并附带一键「右侧展开」按钮，可立即切回主对话流同时将该 Thread 停靠到右侧面板。
 
 ### 3. 上下文继承与隔离机制

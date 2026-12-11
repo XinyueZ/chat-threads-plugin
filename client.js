@@ -101,6 +101,11 @@ window.__ModuleLoader__.load({
         'panel.color': '自定义 Thread 颜色',
         'panel.colorCustom': '自定义',
         'panel.colorReset': '恢复默认',
+        'rail.aria': 'Thread 快速跳转导航',
+        'rail.prev': '上一页（前 {n} 个）',
+        'rail.next': '下一页（后 {n} 个）',
+        'rail.tipCount': '共 {n} 个线程',
+        'rail.tipFallback': '点击跳转到该 AI 回答',
         'header.badge': 'Thread · {label}',
         'header.dockRight': '回到主对话并在右侧打开',
         'header.dockRightShort': '右侧展开',
@@ -129,6 +134,11 @@ window.__ModuleLoader__.load({
         'panel.color': 'Customize thread color',
         'panel.colorCustom': 'Custom',
         'panel.colorReset': 'Reset',
+        'rail.aria': 'Thread quick-jump rail',
+        'rail.prev': 'Previous 5 ({n} above)',
+        'rail.next': 'Next 5 ({n} more)',
+        'rail.tipCount': '{n} thread(s)',
+        'rail.tipFallback': 'Click to jump to this AI reply',
         'header.badge': 'Thread · {label}',
         'header.dockRight': 'Return to main stream and open in right panel',
         'header.dockRightShort': 'Dock right',
@@ -231,6 +241,24 @@ window.__ModuleLoader__.load({
       `.dsh-thr-color-hex { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--dsw-alias-label-tertiary); text-transform: uppercase; }`,
       `.dsh-thr-color-reset { border: none; background: transparent; padding: 2px 6px; border-radius: var(--dsw-radius-xs, 4px); color: var(--dsw-alias-label-tertiary); font: inherit; font-size: 11px; cursor: pointer; }`,
       `@media (hover: hover) { .dsh-thr-color-reset:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); } }`,
+
+      /* Apple-style floating vertical traffic-light pill (right-center-aligned in Main & every Thread panel) */
+      `.dsh-thr-rail-host { position: absolute; right: 12px; top: 46%; transform: translateY(-50%); z-index: 8; pointer-events: none; }`,
+      `.dsh-thr-rail { pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 8px 6px; border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, #1c1c1e) 78%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid color-mix(in srgb, var(--dsw-alias-border-l2, rgba(128,128,128,0.28)) 90%, transparent); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.16), inset 0 0.5px 0 rgba(255, 255, 255, 0.18); box-sizing: border-box; }`,
+      `.dsh-thr-rail-dots { display: flex; flex-direction: column; align-items: center; gap: 7px; }`,
+      `.dsh-thr-rail-dot { position: relative; width: 18px; height: 18px; padding: 0; border: none; border-radius: 999px; background: var(--dot-color, #3B82F6); color: #FFFFFF; font: inherit; font-size: 10px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.36), 0 1px 4px color-mix(in srgb, var(--dot-color, #3B82F6) 46%, transparent); transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease; }`,
+      `@media (hover: hover) { .dsh-thr-rail-dot:hover { transform: scale(1.22); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), 0 0 0 3px color-mix(in srgb, var(--dot-color, #3B82F6) 28%, transparent), 0 2px 8px color-mix(in srgb, var(--dot-color, #3B82F6) 52%, transparent); } }`,
+      `.dsh-thr-rail-dot:active { transform: scale(0.94); }`,
+      `.dsh-thr-rail-dot:focus-visible, .dsh-thr-rail-nav:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }`,
+      `.dsh-thr-rail-nav { width: 20px; height: 18px; padding: 0; border: none; border-radius: 999px; background: transparent; color: var(--dsw-alias-label-secondary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background-color 110ms ease, color 110ms ease, opacity 110ms ease; }`,
+      `@media (hover: hover) { .dsh-thr-rail-nav:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); } }`,
+      `.dsh-thr-rail-nav:disabled { opacity: 0.28; cursor: default; }`,
+      `@keyframes dsh-thr-rail-tip-in { from { opacity: 0; transform: translate(-100%, -50%) translateX(5px); } to { opacity: 1; transform: translate(-100%, -50%) translateX(0); } }`,
+      `.dsh-thr-rail-tooltip { position: fixed; z-index: 10020; transform: translate(-100%, -50%); width: 236px; max-width: calc(100vw - 56px); padding: 8px 10px; border-radius: var(--dsw-radius-md, 10px); background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, #18181b) 94%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: var(--dsw-alias-label-primary, #f4f4f5); border: 1px solid color-mix(in srgb, var(--tip-color, #3B82F6) 48%, var(--dsw-alias-border-l2, rgba(128,128,128,0.28))); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.26); pointer-events: none; display: flex; flex-direction: column; gap: 5px; box-sizing: border-box; animation: dsh-thr-rail-tip-in 130ms ease-out; }`,
+      `.dsh-thr-rail-tip-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }`,
+      `.dsh-thr-rail-tip-label { display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 999px; background: var(--tip-color, #3B82F6); color: #FFFFFF; font-size: 11px; font-weight: 700; letter-spacing: 0.01em; }`,
+      `.dsh-thr-rail-tip-count { font-size: 11px; font-weight: 600; color: var(--tip-color, #3B82F6); font-variant-numeric: tabular-nums; white-space: nowrap; }`,
+      `.dsh-thr-rail-tip-snippet { font-size: 12px; line-height: 1.42; color: var(--dsw-alias-label-secondary, #d4d4d8); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }`,
 
       /* Inline toast notice for rare fork errors */
       `.dsh-thr-toast { position: fixed; right: 20px; bottom: 20px; z-index: 9999; max-width: 360px; padding: 10px 14px; border-radius: var(--dsw-radius-md, 10px); background: var(--dsw-alias-bg-layer-2, #1f2937); color: var(--dsw-alias-label-primary, #ffffff); border: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.16)); box-shadow: 0 8px 24px rgba(0,0,0,0.22); font-size: 13px; line-height: 1.4; pointer-events: auto; }`,
@@ -404,6 +432,42 @@ window.__ModuleLoader__.load({
         byThreadSessionId,
         childrenByParentId,
         subtreeCountById,
+      }
+    }
+
+    const RAIL_PAGE_SIZE = 5
+
+    function getDirectThreadsForSession(snapshot, sessionId) {
+      if (!snapshot || !sessionId || !Array.isArray(snapshot.items)) return []
+      const list = snapshot.items.filter(it => it.parentSessionId === sessionId)
+      list.sort((a, b) => {
+        const aSeq = typeof a.anchorSeq === 'number' && Number.isFinite(a.anchorSeq) ? a.anchorSeq : null
+        const bSeq = typeof b.anchorSeq === 'number' && Number.isFinite(b.anchorSeq) ? b.anchorSeq : null
+        if (aSeq !== null && bSeq !== null && aSeq !== bSeq) return aSeq - bSeq
+        const aTurn = typeof a.anchorTurn === 'number' && Number.isFinite(a.anchorTurn) ? a.anchorTurn : null
+        const bTurn = typeof b.anchorTurn === 'number' && Number.isFinite(b.anchorTurn) ? b.anchorTurn : null
+        if (aTurn !== null && bTurn !== null && aTurn !== bTurn) return aTurn - bTurn
+        if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt
+        return a.id.localeCompare(b.id)
+      })
+      return list
+    }
+
+    function paginateThreadDots(list, page, pageSize = RAIL_PAGE_SIZE) {
+      const total = Array.isArray(list) ? list.length : 0
+      const size = Math.max(1, pageSize)
+      const totalPages = Math.max(1, Math.ceil(total / size))
+      const safePage = Math.max(0, Math.min(Math.trunc(page || 0), totalPages - 1))
+      const start = safePage * size
+      const end = Math.min(total, start + size)
+      return {
+        items: total > 0 ? list.slice(start, end) : [],
+        page: safePage,
+        totalPages,
+        hasPrev: safePage > 0,
+        hasNext: safePage < totalPages - 1,
+        remainingAbove: start,
+        remainingBelow: Math.max(0, total - end),
       }
     }
 
@@ -1058,6 +1122,151 @@ window.__ModuleLoader__.load({
       return cleanup
     }
 
+    function ChevronUpIcon({ size = 12 }) {
+      return h('svg', {
+        viewBox: '0 0 12 12',
+        width: size,
+        height: size,
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.7,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': 'true',
+      }, h('path', { d: 'M2.75 7.5L6 4.25L9.25 7.5' }))
+    }
+
+    function ChevronDownIcon({ size = 12 }) {
+      return h('svg', {
+        viewBox: '0 0 12 12',
+        width: size,
+        height: size,
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.7,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': 'true',
+      }, h('path', { d: 'M2.75 4.5L6 7.75L9.25 4.5' }))
+    }
+
+    /* Apple-style floating vertical traffic-light pill for jumping to threaded AI replies */
+    const ThreadDotsRail = memo(function ThreadDotsRail({
+      sessionId,
+      containerPanelId,
+      threadsStore,
+      onJumpToReply,
+      t,
+    }) {
+      const threadsSnap = useObservable(threadsStore)
+      const directThreads = useMemo(
+        () => getDirectThreadsForSession(threadsSnap, sessionId),
+        [threadsSnap, sessionId],
+      )
+      const [page, setPage] = useState(0)
+      const [hovered, setHovered] = useState(null)
+
+      const pageInfo = useMemo(
+        () => paginateThreadDots(directThreads, page, RAIL_PAGE_SIZE),
+        [directThreads, page],
+      )
+
+      useEffect(() => {
+        setPage(0)
+        setHovered(null)
+      }, [sessionId])
+
+      useEffect(() => {
+        if (page !== pageInfo.page) setPage(pageInfo.page)
+      }, [page, pageInfo.page])
+
+      const handleEnterDot = useCallback((thr, count, hex, event) => {
+        const rect = event.currentTarget?.getBoundingClientRect?.()
+        if (!rect) return
+        const top = Math.max(36, Math.min(rect.top + rect.height / 2, (typeof window !== 'undefined' ? window.innerHeight : 800) - 44))
+        const left = Math.max(252, rect.left - 12)
+        setHovered({ thread: thr, count, hex, top: Math.round(top), left: Math.round(left) })
+      }, [])
+
+      const handleLeaveDot = useCallback(() => { setHovered(null) }, [])
+
+      if (directThreads.length === 0) return null
+
+      const tooltipNode = (hovered && typeof document !== 'undefined' && typeof ReactDOM?.createPortal === 'function')
+        ? ReactDOM.createPortal(
+            h('div', {
+              className: 'dsh-thr-rail-tooltip',
+              role: 'tooltip',
+              style: {
+                top: `${hovered.top}px`,
+                left: `${hovered.left}px`,
+                '--tip-color': hovered.hex,
+              },
+            },
+              h('div', { className: 'dsh-thr-rail-tip-head' },
+                h('span', { className: 'dsh-thr-rail-tip-label' }, hovered.thread.label),
+                h('span', { className: 'dsh-thr-rail-tip-count' }, t('rail.tipCount', { n: hovered.count })),
+              ),
+              h('div', { className: 'dsh-thr-rail-tip-snippet' }, hovered.thread.anchorSnippet || t('rail.tipFallback')),
+            ),
+            document.body,
+          )
+        : null
+
+      const showPager = pageInfo.totalPages > 1
+
+      return h('div', {
+        className: 'dsh-thr-rail-host',
+        'data-dsh-thread-rail-session': sessionId,
+      },
+        h('nav', {
+          className: 'dsh-thr-rail',
+          'aria-label': t('rail.aria'),
+        },
+          showPager
+            ? h('button', {
+                type: 'button',
+                className: 'dsh-thr-rail-nav',
+                disabled: !pageInfo.hasPrev,
+                title: pageInfo.hasPrev ? t('rail.prev', { n: pageInfo.remainingAbove }) : undefined,
+                'aria-label': t('rail.prev', { n: pageInfo.remainingAbove }),
+                onClick: () => { setHovered(null); setPage(p => Math.max(0, p - 1)) },
+              }, h(ChevronUpIcon, { size: 12 }))
+            : null,
+          h('div', { className: 'dsh-thr-rail-dots' },
+            pageInfo.items.map((thr) => {
+              const pal = resolveThreadPalette(thr)
+              const count = threadsSnap.subtreeCountById.get(thr.id) || 1
+              return h('button', {
+                key: thr.id,
+                type: 'button',
+                className: 'dsh-thr-rail-dot',
+                'aria-label': `${thr.label} (${count}) ${thr.anchorSnippet || ''}`.trim(),
+                'data-dsh-rail-dot-thread': thr.id,
+                style: { '--dot-color': pal.bright },
+                onMouseEnter: e => handleEnterDot(thr, count, pal.bright, e),
+                onMouseLeave: handleLeaveDot,
+                onFocus: e => handleEnterDot(thr, count, pal.bright, e),
+                onBlur: handleLeaveDot,
+                onClick: () => onJumpToReply(thr, containerPanelId),
+              }, String(count))
+            }),
+          ),
+          showPager
+            ? h('button', {
+                type: 'button',
+                className: 'dsh-thr-rail-nav',
+                disabled: !pageInfo.hasNext,
+                title: pageInfo.hasNext ? t('rail.next', { n: pageInfo.remainingBelow }) : undefined,
+                'aria-label': t('rail.next', { n: pageInfo.remainingBelow }),
+                onClick: () => { setHovered(null); setPage(p => Math.min(pageInfo.totalPages - 1, p + 1)) },
+              }, h(ChevronDownIcon, { size: 12 }))
+            : null,
+        ),
+        tooltipNode,
+      )
+    })
+
     /* +N nested-thread badge with instant portalled floating tooltip */
     const SubCountBadge = memo(function SubCountBadge({ count, accentHex, label }) {
       const [visible, setVisible] = useState(false)
@@ -1231,7 +1440,9 @@ window.__ModuleLoader__.load({
       onResizeWidth,
       onFocusMain,
       onFocusThread,
+      threadsStore,
       onJumpToAnchor,
+      onJumpToReplyInPlace,
       onChangeColor,
       onClose,
       onDelete,
@@ -1471,6 +1682,13 @@ window.__ModuleLoader__.load({
           reference
             ? h(SessionProvider, { session: reference }, renderSlot(PANEL_CONV_SLOT, {}))
             : h('div', { className: 'dsh-thr-loading' }, h(SpinnerIcon, { size: 14 }), t('panel.loading')),
+          h(ThreadDotsRail, {
+            sessionId: thread.threadSessionId,
+            containerPanelId: thread.id,
+            threadsStore,
+            onJumpToReply: onJumpToReplyInPlace,
+            t,
+          }),
         ),
       )
     })
@@ -1610,6 +1828,7 @@ window.__ModuleLoader__.load({
       storage,
       onDeleteThread,
       onJumpToAnchor,
+      onJumpToReplyInPlace,
       onChangeColor,
       onBackfillAnchor,
       t,
@@ -1624,6 +1843,7 @@ window.__ModuleLoader__.load({
       const toastMsg = useObservable(toastStore)
 
       const [dockHost, setDockHost] = useState(null)
+      const [mainRailHost, setMainRailHost] = useState(null)
       const hostRef = useRef(null)
       const mainPanelRef = useRef(null)
       const [flashMap, setFlashMap] = useState({})
@@ -1645,6 +1865,36 @@ window.__ModuleLoader__.load({
       }, [mainSessionId, activePanelId, openSnap.byRoot, threadsSnap.byId])
 
       const hasOpenPanels = openThreads.length > 0
+      const mainHasDirectThreads = useMemo(() => {
+        if (!mainSessionId || activePanelId !== null) return false
+        return threadsSnap.items.some(it => it.parentSessionId === mainSessionId)
+      }, [mainSessionId, activePanelId, threadsSnap.items])
+
+      /* Locate the active Main Conversation body container for the floating right-center dots pill */
+      useEffect(() => {
+        if (typeof document === 'undefined' || !mainHasDirectThreads || !mainSessionId) {
+          setMainRailHost(null)
+          return
+        }
+        const findBody = () => {
+          const mainSlot = document.querySelector('[data-slot="main"]')
+          if (!mainSlot) return null
+          return mainSlot.querySelector(`[data-conversation-content][data-conversation-session="${cssEscape(mainSessionId)}"]`)
+            || mainSlot.querySelector('[data-conversation-content]')
+        }
+        const sync = () => {
+          const target = findBody()
+          setMainRailHost(prev => (prev === target ? prev : target))
+          return Boolean(target)
+        }
+        sync()
+        const observer = typeof MutationObserver === 'function' ? new MutationObserver(sync) : null
+        if (observer) observer.observe(document.body, { childList: true, subtree: true })
+        return () => {
+          observer?.disconnect()
+          setMainRailHost(null)
+        }
+      }, [mainHasDirectThreads, mainSessionId])
 
       /* Attach/detach the portal host beside [data-slot="main"] cleanly */
       useEffect(() => {
@@ -1765,9 +2015,11 @@ window.__ModuleLoader__.load({
                   renderSlot,
                   width: panelWidth,
                   onResizeWidth: handleResizeWidth,
+                  threadsStore,
                   onFocusMain: handleFocusMain,
                   onFocusThread: handleFocusThread,
                   onJumpToAnchor,
+                  onJumpToReplyInPlace,
                   onChangeColor,
                   onClose: handleClosePanel,
                   onDelete: onDeleteThread,
@@ -1781,11 +2033,24 @@ window.__ModuleLoader__.load({
           )
         : null
 
+      const mainRailNode = (mainHasDirectThreads && mainRailHost && typeof ReactDOM?.createPortal === 'function')
+        ? ReactDOM.createPortal(
+            h(ThreadDotsRail, {
+              sessionId: mainSessionId,
+              containerPanelId: null,
+              threadsStore,
+              onJumpToReply: onJumpToReplyInPlace,
+              t,
+            }),
+            mainRailHost,
+          )
+        : null
+
       const toastNode = toastMsg
         ? h('div', { className: 'dsh-thr-toast', role: 'alert' }, toastMsg)
         : null
 
-      return h(React.Fragment, null, dockNode, toastNode)
+      return h(React.Fragment, null, mainRailNode, dockNode, toastNode)
     }
 
     function createTranslator(ctx) {
@@ -2101,6 +2366,72 @@ window.__ModuleLoader__.load({
         cleanupJumpHighlight = scrollAndHighlightAnchor(replyEl, palette.bright)
       }
 
+      const handleJumpToReplyInPlace = async (targetThread, containerPanelId) => {
+        if (!targetThread) return
+        const myToken = ++activeJumpToken
+        const isCancelled = () => myToken !== activeJumpToken
+        cleanupJumpHighlight?.()
+        cleanupJumpHighlight = null
+
+        const parentSessionId = targetThread.parentSessionId
+        const anchorMessageId = targetThread.anchorMessageId
+        const palette = resolveThreadPalette(targetThread)
+        const isMainContainer = !containerPanelId
+
+        const sessions = ctx.get('sessions')
+        const binding = typeof sessions?.binding === 'function' ? sessions.binding(parentSessionId) : null
+
+        // If jumping inside the main conversation and the reply is on an older history page, load it first.
+        if (isMainContainer && binding?.session && !findAnchorMarkerInDom(parentSessionId, anchorMessageId, null, targetThread.anchorTurn)) {
+          const consumeIfNeeded = () => {
+            if (binding.session.getSnapshot?.()?.historyLoadStatus === 'pendingConsumption' && typeof binding.session.consumeOlder === 'function') {
+              binding.session.consumeOlder()
+            }
+          }
+          consumeIfNeeded()
+          if (
+            typeof targetThread.anchorSeq === 'number'
+            && binding.session.getSnapshot?.()?.hasMore
+            && typeof binding.session.loadThrough === 'function'
+          ) {
+            await binding.session.loadThrough(targetThread.anchorSeq).catch(() => {})
+            if (isCancelled()) return
+            consumeIfNeeded()
+          }
+          let pages = 0
+          while (
+            !isCancelled()
+            && pages < 12
+            && !findAnchorMarkerInDom(parentSessionId, anchorMessageId, null, targetThread.anchorTurn)
+            && binding.session.getSnapshot?.()?.hasMore
+          ) {
+            pages += 1
+            if (typeof binding.session.loadOlder !== 'function') break
+            await binding.session.loadOlder().catch(() => {})
+            if (isCancelled()) return
+            consumeIfNeeded()
+            await nextAnimationFrame()
+          }
+        }
+        if (isCancelled()) return
+
+        let markerEl = null
+        const domDeadline = Date.now() + 2000
+        while (!isCancelled() && Date.now() < domDeadline) {
+          markerEl = findAnchorMarkerInDom(parentSessionId, anchorMessageId, containerPanelId || null, targetThread.anchorTurn)
+          if (markerEl) break
+          await nextAnimationFrame()
+        }
+        if (isCancelled() || !markerEl) return
+
+        await nextAnimationFrame()
+        if (isCancelled() || !markerEl.isConnected) return
+
+        const tailRow = markerEl.closest('[data-chat-flow-kind="turn-tail"]') || markerEl.closest('[data-turn-tail]') || markerEl
+        const replyEl = findAssistantReplyElement(tailRow, targetThread.anchorTurn) || tailRow
+        cleanupJumpHighlight = scrollAndHighlightAnchor(replyEl, palette.bright)
+      }
+
       const handleChangeColor = (targetThread, hexOrNull) => {
         if (!targetThread) return
         const nextColor = hexOrNull ? normalizeHexColor(hexOrNull) : null
@@ -2175,6 +2506,7 @@ window.__ModuleLoader__.load({
             storage,
             onDeleteThread: handleDeleteThread,
             onJumpToAnchor: handleJumpToAnchor,
+            onJumpToReplyInPlace: handleJumpToReplyInPlace,
             onChangeColor: handleChangeColor,
             onBackfillAnchor: handleBackfillAnchor,
           }),
@@ -2213,6 +2545,9 @@ window.__ModuleLoader__.load({
         COLOR_SWATCHES,
         normalizeHexColor,
         resolveThreadPalette,
+        RAIL_PAGE_SIZE,
+        getDirectThreadsForSession,
+        paginateThreadDots,
         STORAGE_KEY,
         OPEN_PANELS_KEY,
         makeAnchorKey,
