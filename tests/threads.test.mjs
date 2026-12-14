@@ -617,6 +617,8 @@ test('host handleGraphSummariesRequest: extracts main intro and thread first Q/A
   assert.equal(res.payload.mains['main-1'].firstReply, 'Here is the complete Graph View architecture and full implementation plan.')
   assert.equal(res.payload.threads['side-1'].firstQuestion, 'How should drag physics work?')
   assert.equal(res.payload.threads['side-1'].firstAnswer, 'Drag main cards with followers and dots freely.')
+  assert.equal(res.payload.threads['side-1'].originQuestion, 'Old inherited prompt')
+  assert.equal(res.payload.threads['side-1'].originAnswer, 'Old inherited answer')
   assert.equal(res.payload.threads['side-1'].replyCount, 1)
   assert.equal(res.payload.threads['side-empty'].firstQuestion, '')
   assert.equal(res.payload.threads['side-empty'].replyCount, 0)

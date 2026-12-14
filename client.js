@@ -150,6 +150,11 @@ window.__ModuleLoader__.load({
         'graph.fitView': '适应画布',
         'graph.resetLayout': '重置排布',
         'graph.refresh': '刷新图谱数据',
+        'graph.edgeThreadTitle': '派生 Thread 的问答',
+        'graph.edgeForkTitle': '派生 Fork 对话的问答',
+        'graph.edgeUserQ': '人类提问',
+        'graph.edgeAiA': 'AI 回答',
+        'graph.edgeEmpty': '暂无分叉点问答摘要',
         'graph.zoomIn': '放大',
         'graph.zoomOut': '缩小',
         'graph.stats': '{m} 个主对话 · {n} 个 Thread',
@@ -207,6 +212,11 @@ window.__ModuleLoader__.load({
         'graph.fitView': 'Fit view',
         'graph.resetLayout': 'Reset layout',
         'graph.refresh': 'Refresh graph',
+        'graph.edgeThreadTitle': 'Thread branch point',
+        'graph.edgeForkTitle': 'Fork branch point',
+        'graph.edgeUserQ': 'Human question',
+        'graph.edgeAiA': 'AI reply',
+        'graph.edgeEmpty': 'No branch-point Q&A available',
         'graph.zoomIn': 'Zoom in',
         'graph.zoomOut': 'Zoom out',
         'graph.stats': '{m} chats · {n} threads',
@@ -368,7 +378,20 @@ window.__ModuleLoader__.load({
       `.dsh-thr-graph-fork-track { fill: none; stroke: #38BDF8; stroke-width: 1.5; opacity: 0.22; }`,
       `.dsh-thr-graph-fork-edge { fill: none; stroke: #38BDF8; stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 1 7 18 7 1 18; opacity: 0.92; animation: dsh-thr-fork-flow 1650ms linear infinite; transition: opacity 140ms ease; }`,
       `.dsh-thr-graph-fork-edge[data-dimmed="true"], .dsh-thr-graph-fork-track[data-dimmed="true"] { opacity: 0.12; }`,
-      `.dsh-thr-graph-fork-badge { font-size: 9.5px; font-weight: 700; fill: #38BDF8; letter-spacing: 0.04em; opacity: 0.85; }`,
+      `.dsh-thr-graph-fork-badge { font-size: 9.5px; font-weight: 700; fill: #38BDF8; letter-spacing: 0.04em; opacity: 0.85; pointer-events: none; }`,
+      `.dsh-thr-graph-edge-hit { fill: none; stroke: transparent; stroke-width: 18; stroke-linecap: round; pointer-events: stroke; cursor: pointer; }`,
+      `.dsh-thr-graph-fork-edge[data-highlighted="true"] { opacity: 1; stroke-width: 3.4; }`,
+      /* Interactive rounded-rectangle edge preview card with smooth fade-in / fade-out */
+      `.dsh-thr-etip { position: fixed; z-index: 10035; width: 340px; max-width: calc(100vw - 24px); padding: 11px 13px; border-radius: 14px; background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, #18181b) 96%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); border: 1.5px solid color-mix(in srgb, var(--edge-color, #38BDF8) 58%, var(--dsw-alias-border-l2, rgba(128,128,128,0.3))); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34); color: var(--dsw-alias-label-primary); pointer-events: auto; display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; transform: translate(-50%, 6px); opacity: 0; transition: opacity 200ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }`,
+      `.dsh-thr-etip[data-visible="true"] { opacity: 1; transform: translate(-50%, 0); }`,
+      `.dsh-thr-etip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.22)); }`,
+      `.dsh-thr-etip-pill { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 999px; background: var(--edge-color, #38BDF8); color: #FFFFFF; font-size: 11px; font-weight: 700; white-space: nowrap; }`,
+      `.dsh-thr-etip-sub { font-size: 11px; font-weight: 600; color: var(--dsw-alias-label-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }`,
+      `.dsh-thr-etip-body { display: flex; flex-direction: column; gap: 8px; max-height: 240px; overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }`,
+      `.dsh-thr-etip-sec { display: flex; flex-direction: column; gap: 3px; }`,
+      `.dsh-thr-etip-k { font-size: 10px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: var(--edge-color, #38BDF8); }`,
+      `.dsh-thr-etip-q { font-size: 12px; line-height: 1.46; color: var(--dsw-alias-label-primary); background: color-mix(in srgb, var(--edge-color, #38BDF8) 10%, var(--dsw-alias-bg-base, transparent)); padding: 6px 8px; border-radius: 8px; white-space: pre-wrap; word-break: break-word; }`,
+      `.dsh-thr-etip-a { font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-secondary); white-space: pre-wrap; word-break: break-word; }`,
 
       /* Graph floating toolbar (top-right) & subtle hint (bottom-left) */
       `.dsh-thr-graph-toolbar { position: absolute; top: 14px; right: 16px; z-index: 12; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, #1c1c1e) 82%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3); border: 1px solid var(--dsw-alias-border-l2, rgba(128,128,128,0.26)); box-shadow: 0 6px 20px rgba(0,0,0,0.16); }`,
@@ -2655,15 +2678,75 @@ window.__ModuleLoader__.load({
         return () => { if (raf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf) }
       }, [mains, positions, fitToView])
 
-      /* Hover focus lineage + floating Q/A preview card */
+      /* Hover focus lineage (dots) + interactive fade-in/fade-out edge preview card (all 3 edge types) */
       const [hoveredThread, setHoveredThread] = useState(null)
+      const [hoveredEdge, setHoveredEdge] = useState(null)
+      const [edgeTipVisible, setEdgeTipVisible] = useState(false)
+      const edgeCloseTimerRef = useRef(null)
+      const edgeUnmountTimerRef = useRef(null)
+      const edgeFadeRafRef = useRef(null)
+
+      const clearEdgeTimers = useCallback(() => {
+        if (edgeCloseTimerRef.current) { clearTimeout(edgeCloseTimerRef.current); edgeCloseTimerRef.current = null }
+        if (edgeUnmountTimerRef.current) { clearTimeout(edgeUnmountTimerRef.current); edgeUnmountTimerRef.current = null }
+        if (edgeFadeRafRef.current !== null && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(edgeFadeRafRef.current); edgeFadeRafRef.current = null }
+      }, [])
+
+      useEffect(() => () => { clearEdgeTimers() }, [clearEdgeTimers])
+
+      const openEdgePreview = useCallback((edgeInfo, midStageX, midStageY) => {
+        clearEdgeTimers()
+        setHoveredThread(null)
+        const rootEl = rootRef.current
+        if (!rootEl) return
+        const rect = rootEl.getBoundingClientRect()
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 1200
+        const vh = typeof window !== 'undefined' ? window.innerHeight : 800
+        const screenX = rect.left + view.x + midStageX * view.scale
+        const screenY = rect.top + view.y + midStageY * view.scale
+        const left = Math.max(182, Math.min(screenX, vw - 182))
+        const placeAbove = screenY + 230 > vh
+        const top = placeAbove ? Math.max(12, screenY - 220) : Math.min(vh - 180, Math.max(12, screenY + 14))
+        setHoveredEdge({ ...edgeInfo, left: Math.round(left), top: Math.round(top) })
+        if (typeof requestAnimationFrame === 'function') {
+          edgeFadeRafRef.current = requestAnimationFrame(() => {
+            edgeFadeRafRef.current = null
+            setEdgeTipVisible(true)
+          })
+        } else {
+          setEdgeTipVisible(true)
+        }
+      }, [clearEdgeTimers, view.x, view.y, view.scale])
+
+      const scheduleCloseEdgePreview = useCallback(() => {
+        if (edgeCloseTimerRef.current) clearTimeout(edgeCloseTimerRef.current)
+        edgeCloseTimerRef.current = setTimeout(() => {
+          edgeCloseTimerRef.current = null
+          setEdgeTipVisible(false)
+          edgeUnmountTimerRef.current = setTimeout(() => {
+            edgeUnmountTimerRef.current = null
+            setHoveredEdge(null)
+          }, 210)
+        }, 180)
+      }, [])
+
+      const keepEdgePreviewOpen = useCallback(() => {
+        clearEdgeTimers()
+        setEdgeTipVisible(true)
+      }, [clearEdgeTimers])
+
       const highlightedKeys = useMemo(() => {
-        if (!hoveredThread) return null
-        const set = new Set([`main:${hoveredThread.thread.rootSessionId}`])
-        const chain = getLineage(threadsSnap, hoveredThread.thread.id)
-        for (const node of chain) set.add(`thread:${node.id}`)
-        return set
-      }, [hoveredThread, threadsSnap])
+        if (hoveredThread) {
+          const set = new Set([`main:${hoveredThread.thread.rootSessionId}`])
+          const chain = getLineage(threadsSnap, hoveredThread.thread.id)
+          for (const node of chain) set.add(`thread:${node.id}`)
+          return set
+        }
+        if (hoveredEdge) {
+          return new Set([hoveredEdge.fromKey, hoveredEdge.toKey])
+        }
+        return null
+      }, [hoveredThread, hoveredEdge, threadsSnap])
 
       /* Background pan */
       const handleCanvasPointerDown = useCallback((event) => {
@@ -2893,6 +2976,51 @@ window.__ModuleLoader__.load({
           })()
         : null
 
+      /* Interactive rounded-rectangle edge preview card (Option B: stays open while mouse is over card, smooth fade-in & fade-out) */
+      const edgeTipNode = (hoveredEdge && typeof document !== 'undefined' && typeof ReactDOM?.createPortal === 'function')
+        ? ReactDOM.createPortal(
+            h('div', {
+              className: 'dsh-thr-etip',
+              role: 'tooltip',
+              'data-visible': edgeTipVisible ? 'true' : undefined,
+              'data-graph-interactive': 'true',
+              style: {
+                left: `${hoveredEdge.left}px`,
+                top: `${hoveredEdge.top}px`,
+                '--edge-color': hoveredEdge.color,
+              },
+              onMouseEnter: keepEdgePreviewOpen,
+              onMouseLeave: scheduleCloseEdgePreview,
+              onWheel: e => e.stopPropagation(),
+              onPointerDown: e => e.stopPropagation(),
+            },
+              h('div', { className: 'dsh-thr-etip-head' },
+                h('span', { className: 'dsh-thr-etip-pill' }, hoveredEdge.badge),
+                h('span', { className: 'dsh-thr-etip-sub', title: hoveredEdge.subtitle }, hoveredEdge.subtitle),
+              ),
+              h('div', { className: 'dsh-thr-etip-body' },
+                (hoveredEdge.question || hoveredEdge.answer)
+                  ? h(React.Fragment, null,
+                      hoveredEdge.question
+                        ? h('div', { className: 'dsh-thr-etip-sec' },
+                            h('span', { className: 'dsh-thr-etip-k' }, t('graph.edgeUserQ')),
+                            h('div', { className: 'dsh-thr-etip-q' }, hoveredEdge.question),
+                          )
+                        : null,
+                      hoveredEdge.answer
+                        ? h('div', { className: 'dsh-thr-etip-sec' },
+                            h('span', { className: 'dsh-thr-etip-k' }, t('graph.edgeAiA')),
+                            h('div', { className: 'dsh-thr-etip-a' }, hoveredEdge.answer),
+                          )
+                        : null,
+                    )
+                  : h('div', { className: 'dsh-thr-gtip-muted' }, t('graph.edgeEmpty')),
+              ),
+            ),
+            document.body,
+          )
+        : null
+
       return h('div', {
         ref: rootRef,
         className: 'dsh-thr-graph-root',
@@ -2968,11 +3096,32 @@ window.__ModuleLoader__.load({
                   const midX = 0.25 * p1.x + 0.5 * cx + 0.25 * p2.x
                   const midY = 0.25 * p1.y + 0.5 * cy + 0.25 * p2.y
                   const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI
-                  const isDim = highlightedKeys ? !(highlightedKeys.has(fromKey) || highlightedKeys.has(toKey)) : false
+                  const edgeId = `fork:${fromKey}->${toKey}`
+                  const isEdgeHi = hoveredEdge?.id === edgeId
+                  const isDim = highlightedKeys ? !(isEdgeHi || (highlightedKeys.has(fromKey) && highlightedKeys.has(toKey))) : false
                   const arrowOpacity = isDim ? 0.14 : 0.95
-                  return h(React.Fragment, { key: `fork:${fromKey}->${toKey}` },
+                  const parentMain = mains.find(m => m.id === link.parentId)
+                  const childMain = mains.find(m => m.id === link.childId)
+                  const forkSubtitle = `${parentMain?.title || link.parentId} → ${childMain?.title || link.childId}`
+                  return h(React.Fragment, { key: edgeId },
                     h('path', { className: 'dsh-thr-graph-fork-track', d, 'data-dimmed': isDim ? 'true' : undefined }),
-                    h('path', { className: 'dsh-thr-graph-fork-edge', d, 'data-dimmed': isDim ? 'true' : undefined }),
+                    h('path', { className: 'dsh-thr-graph-fork-edge', d, 'data-highlighted': isEdgeHi ? 'true' : undefined, 'data-dimmed': isDim ? 'true' : undefined }),
+                    h('path', {
+                      className: 'dsh-thr-graph-edge-hit',
+                      d,
+                      'data-graph-interactive': 'true',
+                      onMouseEnter: () => openEdgePreview({
+                        id: edgeId,
+                        fromKey,
+                        toKey,
+                        color: '#38BDF8',
+                        badge: 'FORK',
+                        subtitle: forkSubtitle,
+                        question: link.originQuestion || '',
+                        answer: link.originAnswer || '',
+                      }, midX, midY),
+                      onMouseLeave: scheduleCloseEdgePreview,
+                    }),
                     h('g', { opacity: arrowOpacity },
                       h('path', {
                         d: 'M -5 -3.6 L 3.5 0 L -5 3.6 L -2.8 0 Z',
@@ -2999,16 +3148,42 @@ window.__ModuleLoader__.load({
                   const dy = p2.y - p1.y
                   const cx = mx - dy * 0.12
                   const cy = my + dx * 0.12
-                  const isHi = highlightedKeys ? (highlightedKeys.has(edge.fromKey) && highlightedKeys.has(edge.toKey)) : false
+                  const d = `M ${p1.x} ${p1.y} Q ${cx} ${cy} ${p2.x} ${p2.y}`
+                  const midX = 0.25 * p1.x + 0.5 * cx + 0.25 * p2.x
+                  const midY = 0.25 * p1.y + 0.5 * cy + 0.25 * p2.y
+                  const isEdgeHi = hoveredEdge?.id === edge.id
+                  const isHi = isEdgeHi || (highlightedKeys ? (highlightedKeys.has(edge.fromKey) && highlightedKeys.has(edge.toKey)) : false)
                   const isDim = highlightedKeys ? !isHi : false
-                  return h('path', {
-                    key: edge.id,
-                    className: 'dsh-thr-graph-edge',
-                    d: `M ${p1.x} ${p1.y} Q ${cx} ${cy} ${p2.x} ${p2.y}`,
-                    stroke: edge.color,
-                    'data-highlighted': isHi ? 'true' : undefined,
-                    'data-dimmed': isDim ? 'true' : undefined,
-                  })
+                  const thr = edge.thread
+                  const ex = summaries.threads[thr.threadSessionId]
+                  const parentThr = thr.parentThreadId ? threadsSnap.byId.get(thr.parentThreadId) : null
+                  const fromLabel = parentThr ? parentThr.label : t('panel.main')
+                  const originAnswer = ex?.originAnswer || thr.anchorText || thr.anchorSnippet || ''
+                  return h(React.Fragment, { key: edge.id },
+                    h('path', {
+                      className: 'dsh-thr-graph-edge',
+                      d,
+                      stroke: edge.color,
+                      'data-highlighted': isHi ? 'true' : undefined,
+                      'data-dimmed': isDim ? 'true' : undefined,
+                    }),
+                    h('path', {
+                      className: 'dsh-thr-graph-edge-hit',
+                      d,
+                      'data-graph-interactive': 'true',
+                      onMouseEnter: () => openEdgePreview({
+                        id: edge.id,
+                        fromKey: edge.fromKey,
+                        toKey: edge.toKey,
+                        color: edge.color,
+                        badge: `${fromLabel} › ${thr.label}`,
+                        subtitle: t('graph.edgeThreadTitle'),
+                        question: ex?.originQuestion || '',
+                        answer: originAnswer,
+                      }, midX, midY),
+                      onMouseLeave: scheduleCloseEdgePreview,
+                    }),
+                  )
                 }),
               ),
               mains.map((main) => {
@@ -3119,6 +3294,7 @@ window.__ModuleLoader__.load({
             ),
         h('div', { className: 'dsh-thr-graph-hint' }, t('graph.dragHint')),
         tipNode,
+        edgeTipNode,
       )
     })
 
