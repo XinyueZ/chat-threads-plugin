@@ -156,6 +156,8 @@ window.__ModuleLoader__.load({
         'graph.noThreads': '暂无 Thread',
         'graph.threadCount': '{n} 个 Thread',
         'graph.noIntro': '暂无对话简介',
+        'graph.cardPromptLabel': '提问',
+        'graph.cardReplyLabel': '首个 AI 回答',
         'graph.openMain': '打开该主对话',
         'graph.cardToggleHint': '点击展开/收起 Threads，拖拽可移动节点',
         'graph.tipQ': '首个问题',
@@ -210,6 +212,8 @@ window.__ModuleLoader__.load({
         'graph.noThreads': 'No threads',
         'graph.threadCount': '{n} thread(s)',
         'graph.noIntro': 'No summary yet',
+        'graph.cardPromptLabel': 'Prompt',
+        'graph.cardReplyLabel': 'First AI reply',
         'graph.openMain': 'Open this conversation',
         'graph.cardToggleHint': 'Click to expand/collapse threads, drag to move',
         'graph.tipQ': 'First question',
@@ -369,8 +373,8 @@ window.__ModuleLoader__.load({
       `.dsh-thr-graph-hint { position: absolute; left: 16px; bottom: 14px; z-index: 10; padding: 5px 11px; border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, #1c1c1e) 72%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.2)); font-size: 11px; color: var(--dsw-alias-label-tertiary); pointer-events: none; }`,
       `.dsh-thr-graph-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--dsw-alias-label-tertiary); font-size: 14px; }`,
 
-      /* Main conversation rounded-rectangle center card node */
-      `.dsh-thr-gcard { position: absolute; width: 224px; min-height: 82px; padding: 11px 13px; border-radius: 14px; background: var(--dsw-alias-bg-layer-1, #1f2937); border: 1.5px solid var(--dsw-alias-border-l2, rgba(128,128,128,0.3)); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14); color: var(--dsw-alias-label-primary); display: flex; flex-direction: column; gap: 5px; box-sizing: border-box; cursor: grab; transform: translate(-50%, -50%); transition: box-shadow 140ms ease, border-color 140ms ease, opacity 140ms ease; }`,
+      /* Main conversation rounded-rectangle center card node (Row 1: Title, Row 2: User prompt, Row 3: First AI reply) */
+      `.dsh-thr-gcard { position: absolute; width: 292px; min-height: 120px; padding: 12px 14px; border-radius: 14px; background: var(--dsw-alias-bg-layer-1, #1f2937); border: 1.5px solid var(--dsw-alias-border-l2, rgba(128,128,128,0.3)); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14); color: var(--dsw-alias-label-primary); display: flex; flex-direction: column; gap: 7px; box-sizing: border-box; cursor: grab; transform: translate(-50%, -50%); transition: box-shadow 140ms ease, border-color 140ms ease, opacity 140ms ease; }`,
       `.dsh-thr-gcard:active { cursor: grabbing; }`,
       `@media (hover: hover) { .dsh-thr-gcard:hover { border-color: var(--dsw-alias-state-business-primary, #3B82F6); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.2); } }`,
       `.dsh-thr-gcard[data-current="true"] { border-color: var(--dsw-alias-state-business-primary, #3B82F6); box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary, #3B82F6) 24%, transparent), 0 8px 24px rgba(0, 0, 0, 0.18); }`,
@@ -381,7 +385,9 @@ window.__ModuleLoader__.load({
       `.dsh-thr-gcard-cur { flex: none; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-state-business-primary, #3B82F6) 18%, transparent); color: var(--dsw-alias-state-business-primary, #3B82F6); font-size: 10px; font-weight: 700; line-height: 15px; }`,
       `.dsh-thr-gcard-open { flex: none; width: 20px; height: 20px; padding: 0; border: none; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-tertiary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0.6; transition: opacity 100ms ease, background-color 100ms ease, color 100ms ease; }`,
       `@media (hover: hover) { .dsh-thr-gcard:hover .dsh-thr-gcard-open { opacity: 1; } .dsh-thr-gcard-open:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); } }`,
-      `.dsh-thr-gcard-intro { font-size: 11.5px; line-height: 1.42; color: var(--dsw-alias-label-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; min-height: 16px; }`,
+      `.dsh-thr-gcard-prompt { font-size: 11.5px; line-height: 1.42; color: var(--dsw-alias-label-primary); background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, rgba(128,128,128,0.16)) 75%, transparent); padding: 5px 8px; border-radius: 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }`,
+      `.dsh-thr-gcard-reply { font-size: 11.5px; line-height: 1.48; color: var(--dsw-alias-label-secondary); padding-top: 6px; border-top: 1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.18)); display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }`,
+      `.dsh-thr-gcard-empty { font-size: 11.5px; line-height: 1.4; color: var(--dsw-alias-label-tertiary); font-style: italic; }`,
       `.dsh-thr-gcard-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 2px; }`,
       `.dsh-thr-gcard-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px; background: var(--dsw-alias-bg-layer-2, rgba(128,128,128,0.14)); color: var(--dsw-alias-label-secondary); font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; }`,
       `.dsh-thr-gcard-pill[data-has="true"] { background: color-mix(in srgb, var(--dsw-alias-state-business-primary, #3B82F6) 15%, transparent); color: var(--dsw-alias-state-business-primary, #3B82F6); }`,
@@ -727,13 +733,13 @@ window.__ModuleLoader__.load({
         if (expanded) {
           for (const thr of rootThreads) maxDepth = Math.max(maxDepth, thr.depth || 1)
         }
-        const radius = expanded ? (155 + Math.max(0, maxDepth - 1) * 96 + Math.min(80, direct.length * 10)) : 120
+        const radius = expanded ? (205 + Math.max(0, maxDepth - 1) * 98 + Math.min(84, direct.length * 10)) : 165
         return { main, rootThreads, direct, expanded, radius }
       })
 
-      const maxRadius = clusters.reduce((m, c) => Math.max(m, c.radius), 150)
-      const cellW = Math.max(360, Math.round(maxRadius * 2.18))
-      const cellH = Math.max(260, Math.round(maxRadius * 1.92))
+      const maxRadius = clusters.reduce((m, c) => Math.max(m, c.radius), 185)
+      const cellW = Math.max(400, Math.round(maxRadius * 2.2))
+      const cellH = Math.max(320, Math.round(maxRadius * 1.96))
 
       const placeSubtree = (parentNodeId, parentX, parentY, children, baseAngle, spreadAngle, dist, depth) => {
         const n = children.length
@@ -763,7 +769,7 @@ window.__ModuleLoader__.load({
         const cy = Math.round(row * cellH)
         positions[`main:${cluster.main.id}`] = { x: cx, y: cy }
         if (cluster.expanded) {
-          const r1 = cluster.direct.length <= 4 ? 156 : Math.min(220, 148 + cluster.direct.length * 11)
+          const r1 = cluster.direct.length <= 4 ? 205 : Math.min(265, 195 + cluster.direct.length * 11)
           placeSubtree(`main:${cluster.main.id}`, cx, cy, cluster.direct, 0, Math.PI * 2, r1, 1)
         }
       })
@@ -2274,70 +2280,39 @@ window.__ModuleLoader__.load({
     })
 
     function switchMainToChatTab() {
-      if (typeof document === 'undefined') return
+      if (typeof document === 'undefined') return false
       const mainSlot = document.querySelector('[data-slot="main"]')
       const tabList = mainSlot?.querySelector('[data-conversation-tabs]')
-      if (!tabList) return
+      if (!tabList) return false
       const firstTab = tabList.querySelector('[role="tab"]')
-      if (firstTab && firstTab.getAttribute('aria-selected') !== 'true') {
+      if (!firstTab) return false
+      if (firstTab.getAttribute('aria-selected') !== 'true') {
         firstTab.click()
       }
+      return true
     }
 
-    /* Obsidian-style Workspace Thread Graph View (conversation.view tab between Chat and Trajectory) */
-    const ThreadGraphView = memo(function ThreadGraphView({
-      sessionId,
-      useWorkspaces,
-      useSessions,
-      threadsStore,
+    function forceLandOnChatTab() {
+      switchMainToChatTab()
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => { switchMainToChatTab() })
+      }
+      setTimeout(() => { switchMainToChatTab() }, 60)
+      setTimeout(() => { switchMainToChatTab() }, 160)
+    }
+
+    /* Inner per-workspace canvas; remounts cleanly via key={workspaceKey} on workspace switches */
+    const ThreadGraphCanvas = memo(function ThreadGraphCanvas({
+      workspaceKey,
+      mains,
+      threadsSnap,
+      threadsByRoot,
+      threadedMainIds,
       storage,
       onJumpFromGraph,
       onOpenMainSession,
       t,
     }) {
-      const workspacesSnap = useWorkspaces ? useWorkspaces(s => s) : null
-      const sessionsSnap = useSessions ? useSessions(s => s) : null
-      const threadsSnap = useObservable(threadsStore)
-
-      const currentRootSessionId = useMemo(() => {
-        if (!sessionId) return null
-        const thr = threadsSnap.byThreadSessionId.get(sessionId)
-        return thr ? thr.rootSessionId : sessionId
-      }, [sessionId, threadsSnap.byThreadSessionId])
-
-      const workspaceKey = useMemo(() => {
-        const items = Array.isArray(workspacesSnap?.items) ? workspacesSnap.items : []
-        const ownerWs = currentRootSessionId
-          ? items.find(ws => Array.isArray(ws?.sessionIds) && ws.sessionIds.includes(currentRootSessionId))
-          : items[0]
-        return ownerWs?.workspaceId || 'default'
-      }, [workspacesSnap, currentRootSessionId])
-
-      const mains = useMemo(
-        () => selectWorkspaceMainSessions(workspacesSnap, sessionsSnap, currentRootSessionId),
-        [workspacesSnap, sessionsSnap, currentRootSessionId],
-      )
-
-      const threadsByRoot = useMemo(() => {
-        const map = new Map()
-        const mainSet = new Set(mains.map(m => m.id))
-        for (const thr of threadsSnap.items) {
-          if (!mainSet.has(thr.rootSessionId)) continue
-          let list = map.get(thr.rootSessionId)
-          if (!list) {
-            list = []
-            map.set(thr.rootSessionId, list)
-          }
-          list.push(thr)
-        }
-        return map
-      }, [mains, threadsSnap.items])
-
-      const threadedMainIds = useMemo(
-        () => mains.filter(m => (threadsByRoot.get(m.id)?.length || 0) > 0).map(m => m.id),
-        [mains, threadsByRoot],
-      )
-
       /* Restore persisted per-workspace graph state (positions, pan/zoom view, collapsed roots) */
       const savedInit = useMemo(() => readGraphWorkspaceState(storage, workspaceKey), [storage, workspaceKey])
       const [collapsedRoots, setCollapsedRoots] = useState(() => new Set(savedInit.collapsedRoots))
@@ -2385,8 +2360,12 @@ window.__ModuleLoader__.load({
         return () => { cancelled = true }
       }, [mains, threadsByRoot])
 
-      /* Node positions (restored from localStorage, seeded by clustered radial layout for new nodes) */
-      const [positions, setPositions] = useState(() => savedInit.positions || {})
+      /* Node positions: synchronously seed initial layout merged with saved positions on mount */
+      const [positions, setPositions] = useState(() => {
+        const initialExpanded = new Set(threadedMainIds.filter(id => !savedInit.collapsedRoots.includes(id)))
+        const ideal = computeInitialGraphLayout(mains, threadsSnap, initialExpanded)
+        return { ...ideal, ...(savedInit.positions || {}) }
+      })
       useEffect(() => {
         const ideal = computeInitialGraphLayout(mains, threadsSnap, expandedRoots)
         setPositions((prev) => {
@@ -2448,24 +2427,8 @@ window.__ModuleLoader__.load({
       const [view, setView] = useState(() => savedInit.view || { x: 320, y: 240, scale: 1 })
       const [panning, setPanning] = useState(false)
       const didInitialFitRef = useRef(Boolean(savedInit.view))
-      const lastWorkspaceKeyRef = useRef(workspaceKey)
       const latestStateRef = useRef({ positions, view, collapsedRoots })
       latestStateRef.current = { positions, view, collapsedRoots }
-
-      /* Reload saved layout/zoom when switching between different workspaces */
-      useEffect(() => {
-        if (lastWorkspaceKeyRef.current === workspaceKey) return
-        lastWorkspaceKeyRef.current = workspaceKey
-        const restored = readGraphWorkspaceState(storage, workspaceKey)
-        setPositions(restored.positions || {})
-        setCollapsedRoots(new Set(restored.collapsedRoots))
-        if (restored.view) {
-          setView(restored.view)
-          didInitialFitRef.current = true
-        } else {
-          didInitialFitRef.current = false
-        }
-      }, [storage, workspaceKey])
 
       /* Debounced persistence to localStorage + flush on unmount so drag/pan/zoom/collapse always survive */
       const dirtyRef = useRef(false)
@@ -2511,8 +2474,8 @@ window.__ModuleLoader__.load({
         for (const k of activeKeys) {
           const pt = posMap[k]
           if (!pt) continue
-          const padX = k.startsWith('main:') ? 130 : 34
-          const padY = k.startsWith('main:') ? 60 : 34
+          const padX = k.startsWith('main:') ? 164 : 34
+          const padY = k.startsWith('main:') ? 120 : 34
           minX = Math.min(minX, pt.x - padX)
           maxX = Math.max(maxX, pt.x + padX)
           minY = Math.min(minY, pt.y - padY)
@@ -2862,7 +2825,8 @@ window.__ModuleLoader__.load({
                 const count = rootThreads.length
                 const expanded = expandedRoots.has(main.id) && count > 0
                 const sum = summaries.mains[main.id]
-                const intro = sum?.firstPrompt || sum?.firstReply || t('graph.noIntro')
+                const firstPromptText = sum?.firstPrompt ? cleanSnippet(sum.firstPrompt, 140) : ''
+                const firstReplyText = sum?.firstReply ? cleanSnippet(sum.firstReply, 420) : ''
                 const isHi = highlightedKeys ? highlightedKeys.has(key) : false
                 const isDim = highlightedKeys ? !isHi : false
                 const hiAccent = isHi && hoveredThread ? resolveThreadPalette(hoveredThread.thread).bright : undefined
@@ -2897,7 +2861,12 @@ window.__ModuleLoader__.load({
                       },
                     }, '↗'),
                   ),
-                  h('div', { className: 'dsh-thr-gcard-intro' }, intro),
+                  firstPromptText
+                    ? h('div', { className: 'dsh-thr-gcard-prompt', title: sum.firstPrompt }, firstPromptText)
+                    : null,
+                  firstReplyText
+                    ? h('div', { className: 'dsh-thr-gcard-reply', title: sum.firstReply }, firstReplyText)
+                    : (!firstPromptText ? h('div', { className: 'dsh-thr-gcard-empty' }, t('graph.noIntro')) : null),
                   h('div', { className: 'dsh-thr-gcard-foot' },
                     h('span', { className: 'dsh-thr-gcard-pill', 'data-has': count > 0 ? 'true' : undefined },
                       count > 0 ? `${expanded ? '▾' : '▸'} ${t('graph.threadCount', { n: count })}` : t('graph.noThreads'),
@@ -2952,6 +2921,108 @@ window.__ModuleLoader__.load({
       )
     })
 
+    /* Outer Obsidian-style Graph View wrapper: keys inner canvas by workspaceKey for instant refresh on workspace switch */
+    const ThreadGraphView = memo(function ThreadGraphView({
+      sessionId,
+      useWorkspaces,
+      useSessions,
+      threadsStore,
+      storage,
+      graphTracker,
+      onJumpFromGraph,
+      onOpenMainSession,
+      t,
+    }) {
+      const workspacesSnap = useWorkspaces ? useWorkspaces(s => s) : null
+      const sessionsSnap = useSessions ? useSessions(s => s) : null
+      const threadsSnap = useObservable(threadsStore)
+
+      const currentRootSessionId = useMemo(() => {
+        if (!sessionId) return null
+        const thr = threadsSnap.byThreadSessionId.get(sessionId)
+        return thr ? thr.rootSessionId : sessionId
+      }, [sessionId, threadsSnap.byThreadSessionId])
+
+      const workspaceKey = useMemo(() => {
+        const items = Array.isArray(workspacesSnap?.items) ? workspacesSnap.items : []
+        const ownerWs = currentRootSessionId
+          ? items.find(ws => Array.isArray(ws?.sessionIds) && ws.sessionIds.includes(currentRootSessionId))
+          : items[0]
+        return ownerWs?.workspaceId || (currentRootSessionId ? `session:${currentRootSessionId}` : 'default')
+      }, [workspacesSnap, currentRootSessionId])
+
+      const mains = useMemo(
+        () => selectWorkspaceMainSessions(workspacesSnap, sessionsSnap, currentRootSessionId),
+        [workspacesSnap, sessionsSnap, currentRootSessionId],
+      )
+
+      const threadsByRoot = useMemo(() => {
+        const map = new Map()
+        const mainSet = new Set(mains.map(m => m.id))
+        for (const thr of threadsSnap.items) {
+          if (!mainSet.has(thr.rootSessionId)) continue
+          let list = map.get(thr.rootSessionId)
+          if (!list) {
+            list = []
+            map.set(thr.rootSessionId, list)
+          }
+          list.push(thr)
+        }
+        return map
+      }, [mains, threadsSnap.items])
+
+      const threadedMainIds = useMemo(
+        () => mains.filter(m => (threadsByRoot.get(m.id)?.length || 0) > 0).map(m => m.id),
+        [mains, threadsByRoot],
+      )
+
+      /* If the user was on the Graph tab in another Workspace and switched to a chat here, land directly on Chat first */
+      const mountedWorkspaceRef = useRef(workspaceKey)
+      const crossWorkspaceLanding = Boolean(
+        graphTracker
+        && graphTracker.lastWorkspaceKey
+        && graphTracker.lastWorkspaceKey !== workspaceKey
+        && (graphTracker.active || (Date.now() - graphTracker.lastLeftAt) < 1500),
+      )
+
+      useEffect(() => {
+        if (crossWorkspaceLanding || mountedWorkspaceRef.current !== workspaceKey) {
+          if (graphTracker) {
+            graphTracker.active = false
+            graphTracker.lastWorkspaceKey = null
+            graphTracker.lastLeftAt = 0
+          }
+          forceLandOnChatTab()
+          return
+        }
+        if (graphTracker) {
+          graphTracker.active = true
+          graphTracker.lastWorkspaceKey = workspaceKey
+        }
+        return () => {
+          if (graphTracker && graphTracker.lastWorkspaceKey === workspaceKey) {
+            graphTracker.active = false
+            graphTracker.lastLeftAt = Date.now()
+          }
+        }
+      }, [workspaceKey, sessionId, crossWorkspaceLanding, graphTracker])
+
+      if (crossWorkspaceLanding) return null
+
+      return h(ThreadGraphCanvas, {
+        key: workspaceKey,
+        workspaceKey,
+        mains,
+        threadsSnap,
+        threadsByRoot,
+        threadedMainIds,
+        storage,
+        onJumpFromGraph,
+        onOpenMainSession,
+        t,
+      })
+    })
+
     function findMainPanelContainer() {
       if (typeof document === 'undefined') return null
       const mainSlot = document.querySelector('[data-slot="main"]')
@@ -2970,6 +3041,7 @@ window.__ModuleLoader__.load({
       openPanelsStore,
       toastStore,
       storage,
+      graphTracker,
       onDeleteThread,
       onJumpToAnchor,
       onJumpToReplyInPlace,
@@ -2982,6 +3054,28 @@ window.__ModuleLoader__.load({
         ctx.get('uiSession')?.adapter?.current,
         binding => (typeof binding?.key === 'string' ? binding.key : null),
       )
+      const prevMainWsRef = useRef(null)
+      useEffect(() => {
+        if (!mainSessionId) return
+        const thr = threadsStore.getSnapshot().byThreadSessionId.get(mainSessionId)
+        const rootId = thr ? thr.rootSessionId : mainSessionId
+        const wsItems = ctx.get('workspaces')?.list?.getSnapshot?.()?.items || []
+        const ownerWs = wsItems.find(ws => Array.isArray(ws?.sessionIds) && ws.sessionIds.includes(rootId))
+        const nextWsId = ownerWs?.workspaceId || null
+        const prevWsId = prevMainWsRef.current
+        prevMainWsRef.current = nextWsId
+        if (prevWsId && nextWsId && prevWsId !== nextWsId) {
+          const onGraphNow = Boolean(graphTracker?.active || (typeof document !== 'undefined' && document.querySelector('[data-dsh-thread-graph-root]')))
+          if (onGraphNow) {
+            if (graphTracker) {
+              graphTracker.active = false
+              graphTracker.lastWorkspaceKey = null
+              graphTracker.lastLeftAt = 0
+            }
+            forceLandOnChatTab()
+          }
+        }
+      }, [mainSessionId, ctx, threadsStore, graphTracker])
       const threadsSnap = useObservable(threadsStore)
       const openSnap = useObservable(openPanelsStore)
       const toastMsg = useObservable(toastStore)
@@ -3305,6 +3399,7 @@ window.__ModuleLoader__.load({
       const openPanelsStore = createOpenPanelsStore(storage)
       const creatingStore = createSimpleStore(new Set())
       const toastStore = createSimpleStore(null)
+      const graphTracker = { active: false, lastWorkspaceKey: null, lastLeftAt: 0 }
       let toastTimer = null
 
       const showToast = (msg) => {
@@ -3759,6 +3854,7 @@ window.__ModuleLoader__.load({
             openPanelsStore,
             toastStore,
             storage,
+            graphTracker,
             onDeleteThread: handleDeleteThread,
             onJumpToAnchor: handleJumpToAnchor,
             onJumpToReplyInPlace: handleJumpToReplyInPlace,
@@ -3793,6 +3889,7 @@ window.__ModuleLoader__.load({
             sessionId,
             threadsStore,
             storage,
+            graphTracker,
             onJumpFromGraph: handleJumpFromGraph,
             onOpenMainSession: handleOpenMainSession,
           }),

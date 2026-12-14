@@ -527,18 +527,29 @@ export function extractMainSummary(events) {
   if (!Array.isArray(events) || events.length === 0) return { firstPrompt: '', firstReply: '' }
   let firstPrompt = ''
   let firstReply = ''
+  let seenFirstUser = false
   for (const ev of events) {
-    if (!firstPrompt && ev?.type === 'user/message') {
+    if (ev?.type === 'user/message') {
       const srcKind = ev.data?.source?.kind
       if (srcKind === undefined || srcKind === 'user') {
         const txt = extractAssistantText(ev.data?.content)
-        if (txt.trim()) firstPrompt = truncateText(txt, 220)
+        if (!seenFirstUser) {
+          if (txt.trim()) {
+            firstPrompt = truncateText(txt, 220)
+            seenFirstUser = true
+          }
+        } else if (firstReply) {
+          // Second user turn started and we already captured Turn 1 final AI reply.
+          break
+        }
       }
-    } else if (!firstReply && ev?.type === 'assistant/message') {
+    } else if (ev?.type === 'assistant/message') {
       const txt = extractAssistantText(ev.data?.message?.content ?? ev.data?.content)
-      if (txt.trim()) firstReply = truncateText(txt, 240)
+      // Keep updating through Turn 1 steps so the final substantive AI answer wins over short tool preambles.
+      if (txt.trim()) firstReply = truncateText(txt, 680)
+    } else if (ev?.type === 'turn/end' && seenFirstUser && firstReply) {
+      break
     }
-    if (firstPrompt && firstReply) break
   }
   return { firstPrompt, firstReply }
 }

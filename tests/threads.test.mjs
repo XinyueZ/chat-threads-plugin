@@ -578,7 +578,12 @@ test('host handleGraphSummariesRequest: extracts main intro and thread first Q/A
     'main-1': [
       { seq: 0, type: 'session/start', data: {} },
       { seq: 1, type: 'user/message', data: { content: 'Build a thread graph view' } },
-      { seq: 2, type: 'assistant/message', data: { message: { id: 'm1', content: 'Sure, let us design it.' } } },
+      { seq: 2, type: 'assistant/message', data: { message: { id: 'm0', content: 'Let me inspect files first.' } } },
+      { seq: 3, type: 'tool/call', data: {} },
+      { seq: 4, type: 'assistant/message', data: { message: { id: 'm1', content: 'Here is the complete Graph View architecture and full implementation plan.' } } },
+      { seq: 5, type: 'turn/end', data: {} },
+      { seq: 6, type: 'user/message', data: { content: 'Second turn question' } },
+      { seq: 7, type: 'assistant/message', data: { message: { id: 'm2', content: 'Second turn reply should not overwrite Turn 1.' } } },
     ],
     'side-1': [
       { seq: 1, type: 'user/message', data: { content: 'Old inherited prompt' } },
@@ -608,6 +613,7 @@ test('host handleGraphSummariesRequest: extracts main intro and thread first Q/A
   assert.equal(res.status, 200)
   assert.equal(res.payload.ok, true)
   assert.equal(res.payload.mains['main-1'].firstPrompt, 'Build a thread graph view')
+  assert.equal(res.payload.mains['main-1'].firstReply, 'Here is the complete Graph View architecture and full implementation plan.')
   assert.equal(res.payload.threads['side-1'].firstQuestion, 'How should drag physics work?')
   assert.equal(res.payload.threads['side-1'].firstAnswer, 'Drag main cards with followers and dots freely.')
   assert.equal(res.payload.threads['side-1'].replyCount, 1)
