@@ -36,7 +36,7 @@ Every finalized AI reply — both in the main conversation stream and inside any
 
   ![Floating vertical thread dots pill on the right edge](docs/thread-dots-rail.png)
 
-- **Obsidian-style Graph Tab (`Graph` / `图谱`)**: Sits between **Chat** and **Trajectory** (`order: 5`). Visualizes all active conversations in the current workspace as draggable cards linked to color-coded thread dots (with persistent drag/pan/zoom state and **Expand/Collapse all**). Hover any dot for its first Q&A; click to open the full lineage chain (`Main | Parent | … | Thread`):
+- **Obsidian-style Graph Tab (`Graph` / `图谱`)**: Sits between **Chat** and **Trajectory** (`order: 5`). Visualizes all active conversations in the current workspace as draggable cards linked to color-coded thread dots (with persistent drag/pan/zoom state and **Expand/Collapse all**). Hover any dot for its first Q&A; click to jump straight into `Main | Thread` side by side:
 
   ![Obsidian-style Graph tab showing main conversation card, glowing thread lineage, and Q&A hover preview](docs/thread-graph-tab.png)
 - **Main-view thread highlighting & one-click dock**: When jumping directly into a thread in the main view (for example from a bookmark in Favorites), the header highlights the thread breadcrumb in its matching bright color and offers a **Dock right** button to return to the main stream while opening the thread in the right dock.
@@ -88,7 +88,7 @@ npm test
 
   ![右侧垂直居中悬浮的彩色圆点胶囊导航](docs/thread-dots-rail.png)
 
-- **Obsidian 风格关系图谱（`图谱` / `Graph` Tab）**：位于「对话」与「轨迹」之间，以可拖拽、可缩放且自动记忆布局的画布展示当前工作区全部活跃主对话及嵌套 Thread 彩色圆点（支持一键全展开/全收起）。悬停圆点预览首个问答，点击即按完整血缘顺序打开 **`主对话 | 父 Thread | … | 目标 Thread`**：
+- **Obsidian 风格关系图谱（`图谱` / `Graph` Tab）**：位于「对话」与「轨迹」之间，以可拖拽、可缩放且自动记忆布局的画布展示当前工作区全部活跃主对话及嵌套 Thread 彩色圆点（支持一键全展开/全收起）。悬停圆点预览首个问答，点击即直接打开 **`主对话 | 目标 Thread`** 双栏并鲜亮高亮提示：
 
   ![Obsidian 风格图谱 Tab：主对话卡片、高亮血缘链路与圆点首个问答悬浮预览](docs/thread-graph-tab.png)
 - **主视图跳转高亮与一键「右侧展开」**：当从收藏夹等入口直接跳转到某个 Thread 并覆盖显示在主视图时，顶部 Header 面包屑会以该 Thread 同款鲜亮主题色高亮显示，并附带一键「右侧展开」按钮，可立即切回主对话流同时将该 Thread 停靠到右侧面板。

@@ -260,8 +260,8 @@ window.__ModuleLoader__.load({
       /* Individual Thread Panel */
       `.dsh-thr-panel { position: relative; flex: 0 0 auto; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--dsw-alias-bg-base); border-left: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.22)); box-sizing: border-box; overflow: hidden; }`,
       `.dsh-thr-panel-accent-bar { flex: none; height: 3px; width: 100%; background: var(--dsh-thr-accent, #3B82F6); }`,
-      `@keyframes dsh-thr-flash { 0% { box-shadow: inset 0 0 0 2px var(--dsh-thr-accent, #3B82F6); } 100% { box-shadow: inset 0 0 0 0 transparent; } }`,
-      `.dsh-thr-panel[data-flash="true"] { animation: dsh-thr-flash 950ms ease-out; }`,
+      `@keyframes dsh-thr-flash { 0% { box-shadow: inset 0 0 0 3px var(--dsh-thr-accent, #3B82F6), 0 0 0 0 color-mix(in srgb, var(--dsh-thr-accent, #3B82F6) 55%, transparent); } 22% { box-shadow: inset 0 0 0 3px var(--dsh-thr-accent, #3B82F6), 0 0 28px color-mix(in srgb, var(--dsh-thr-accent, #3B82F6) 45%, transparent); } 75% { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--dsh-thr-accent, #3B82F6) 75%, transparent), 0 0 12px color-mix(in srgb, var(--dsh-thr-accent, #3B82F6) 22%, transparent); } 100% { box-shadow: inset 0 0 0 0 transparent, 0 0 0 0 transparent; } }`,
+      `.dsh-thr-panel[data-flash="true"] { animation: dsh-thr-flash 1450ms ease-out; }`,
 
       /* Left & Right edge resize handles on every Thread Panel (generous 10px unclipped hit target) */
       `.dsh-thr-resize-handle { position: absolute; top: 0; bottom: 0; width: 10px; z-index: 15; cursor: col-resize; background: transparent; touch-action: none; user-select: none; }`,
@@ -2027,7 +2027,7 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (!flashSeq) return
         setFlashing(true)
-        const timer = setTimeout(() => setFlashing(false), 980)
+        const timer = setTimeout(() => setFlashing(false), 1500)
         return () => clearTimeout(timer)
       }, [flashSeq])
 
@@ -4137,13 +4137,14 @@ window.__ModuleLoader__.load({
         })
       }
 
-      /* Graph tab dot click: switch to root main session Chat tab and open full lineage chain left-to-right: Main | Parent... | TargetThread */
+      /* Graph tab dot click only: switch to Main Chat on the left, open ONLY clicked targetThread on the right,
+         and ALWAYS scroll + bright-highlight the originating root anchor AI reply in Main (even for nested threads). */
       const handleJumpFromGraph = async (targetThread) => {
         if (!targetThread) return
         const snap = threadsStore.getSnapshot()
-        const chain = getLineage(snap, targetThread.id)
-        const orderedIds = chain.length > 0 ? chain.map(n => n.id) : [targetThread.id]
-        const parentThread = targetThread.parentThreadId ? snap.byId.get(targetThread.parentThreadId) : null
+        const lineage = getLineage(snap, targetThread.id)
+        const rootAnchorThread = lineage.length > 0 ? lineage[0] : targetThread
+        const targetColor = resolveThreadPalette(targetThread).bright
         const currentMain = ctx.get('uiSession')?.adapter?.current?.getSnapshot?.()?.key
         if (currentMain !== targetThread.rootSessionId) {
           ctx.get('uiWorkspace')?.openSession?.(targetThread.rootSessionId)
@@ -4151,10 +4152,10 @@ window.__ModuleLoader__.load({
         }
         switchMainToChatTab()
         await nextAnimationFrame()
-        openPanelsStore.openChain(targetThread.rootSessionId, orderedIds)
+        openPanelsStore.openChain(targetThread.rootSessionId, [targetThread.id])
         await sleep(80)
-        // Vertically align immediate parent (Main or Parent Thread) to the anchor AI reply without pulling horizontal focus away from targetThread.
-        void handleJumpToReplyInPlace(targetThread, parentThread ? parentThread.id : null)
+        // Highlight the root anchor AI reply in Main with the clicked thread's bright color.
+        void handleJumpToReplyInPlace({ ...rootAnchorThread, customColor: targetColor }, null)
       }
 
       const handleOpenMainSession = (mainSessionId) => {
