@@ -18,6 +18,7 @@ export const API_FORK_PATH = '/api/chat-threads/fork'
 export const API_VALIDATE_PATH = '/api/chat-threads/validate'
 export const API_ANCHOR_PATH = '/api/chat-threads/anchor'
 export const API_DISCOVER_PATH = '/api/chat-threads/discover'
+export const API_GRAPH_SUMMARIES_PATH = '/api/chat-threads/graph-summaries'
 
 const NO_STORE_HEADERS = { 'cache-control': 'no-store' }
 
@@ -515,6 +516,107 @@ export async function handleDiscoverRequest(ctx, body = {}) {
   return { status: 200, payload: { ok: true, items } }
 }
 
+function truncateText(text, maxLen) {
+  if (typeof text !== 'string') return ''
+  const cleaned = text.replace(/\s+/g, ' ').trim()
+  if (cleaned.length <= maxLen) return cleaned
+  return `${cleaned.slice(0, maxLen - 1).trimEnd()}…`
+}
+
+export function extractMainSummary(events) {
+  if (!Array.isArray(events) || events.length === 0) return { firstPrompt: '', firstReply: '' }
+  let firstPrompt = ''
+  let firstReply = ''
+  for (const ev of events) {
+    if (!firstPrompt && ev?.type === 'user/message') {
+      const srcKind = ev.data?.source?.kind
+      if (srcKind === undefined || srcKind === 'user') {
+        const txt = extractAssistantText(ev.data?.content)
+        if (txt.trim()) firstPrompt = truncateText(txt, 220)
+      }
+    } else if (!firstReply && ev?.type === 'assistant/message') {
+      const txt = extractAssistantText(ev.data?.message?.content ?? ev.data?.content)
+      if (txt.trim()) firstReply = truncateText(txt, 240)
+    }
+    if (firstPrompt && firstReply) break
+  }
+  return { firstPrompt, firstReply }
+}
+
+export function extractThreadFirstExchange(events) {
+  if (!Array.isArray(events) || events.length === 0) return { firstQuestion: '', firstAnswer: '', replyCount: 0 }
+  let seedIdx = -1
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (events[i]?.type === 'session/end-seed' && events[i].data?.inherited === true) {
+      seedIdx = i
+      break
+    }
+  }
+  const startIdx = seedIdx >= 0 ? seedIdx + 1 : 0
+  let firstQuestion = ''
+  let firstAnswer = ''
+  let replyCount = 0
+  for (let i = startIdx; i < events.length; i++) {
+    const ev = events[i]
+    if (ev?.type === 'user/message') {
+      const srcKind = ev.data?.source?.kind
+      if (srcKind === undefined || srcKind === 'user') {
+        replyCount += 1
+        if (!firstQuestion) {
+          const txt = extractAssistantText(ev.data?.content)
+          if (txt.trim()) firstQuestion = truncateText(txt, 200)
+        }
+      }
+    } else if (ev?.type === 'assistant/message' && firstQuestion && !firstAnswer) {
+      const txt = extractAssistantText(ev.data?.message?.content ?? ev.data?.content)
+      if (txt.trim()) firstAnswer = truncateText(txt, 260)
+    }
+  }
+  return { firstQuestion, firstAnswer, replyCount }
+}
+
+export async function handleGraphSummariesRequest(ctx, body = {}) {
+  const sessionQuery = ctx.get?.('sessionQuery') ?? ctx.sessionQuery
+  if (!sessionQuery) {
+    return { status: 503, payload: { ok: false, code: 'service-unavailable', message: 'sessionQuery unavailable.' } }
+  }
+  const mainSessionIds = Array.isArray(body?.mainSessionIds)
+    ? Array.from(new Set(body.mainSessionIds.filter(id => typeof id === 'string' && id.trim()).map(id => id.trim()))).slice(0, 120)
+    : []
+  const threadSessionIds = Array.isArray(body?.threadSessionIds)
+    ? Array.from(new Set(body.threadSessionIds.filter(id => typeof id === 'string' && id.trim()).map(id => id.trim()))).slice(0, 240)
+    : []
+
+  const mains = {}
+  const threads = {}
+
+  for (const sid of mainSessionIds) {
+    let obs
+    try {
+      obs = await sessionQuery.observeSession(sid)
+      mains[sid] = extractMainSummary(obs.events)
+    } catch {
+      mains[sid] = { firstPrompt: '', firstReply: '' }
+    } finally {
+      disposeObservation(obs)
+    }
+  }
+
+  for (const sid of threadSessionIds) {
+    let obs
+    try {
+      obs = await sessionQuery.observeSession(sid)
+      threads[sid] = extractThreadFirstExchange(obs.events)
+    } catch {
+      threads[sid] = { firstQuestion: '', firstAnswer: '', replyCount: 0 }
+    } finally {
+      disposeObservation(obs)
+    }
+  }
+
+  return { status: 200, payload: { ok: true, mains, threads } }
+}
+
 async function readJsonBody(request) {
   try {
     return await request.json()
@@ -580,5 +682,16 @@ export function apply(ctx) {
         return Response.json(payload, { status, headers: NO_STORE_HEADERS })
       },
     }), 'chat-threads: discover route')
+
+    scope.effect(() => connection.fetch.register({
+      path: API_GRAPH_SUMMARIES_PATH,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        const body = await readJsonBody(request) || {}
+        const { status, payload } = await handleGraphSummariesRequest(scope, body)
+        return Response.json(payload, { status, headers: NO_STORE_HEADERS })
+      },
+    }), 'chat-threads: graph summaries route')
   })
 }

@@ -36,11 +36,14 @@ window.__ModuleLoader__.load({
     const OPEN_PANELS_KEY = 'dsh:chat-threads:open-panels:v1'
     const PANEL_WIDTH_KEY = 'dsh:chat-threads:panel-width:v1'
     const DELETED_THREADS_KEY = 'dsh:chat-threads:deleted:v1'
+    const GRAPH_STATE_KEY = 'dsh:chat-threads:graph-state:v1'
     const STYLE_ID = 'dsh-chat-threads-styles'
     const API_FORK_PATH = '/api/chat-threads/fork'
     const API_VALIDATE_PATH = '/api/chat-threads/validate'
     const API_ANCHOR_PATH = '/api/chat-threads/anchor'
     const API_DISCOVER_PATH = '/api/chat-threads/discover'
+    const API_GRAPH_SUMMARIES_PATH = '/api/chat-threads/graph-summaries'
+    const GRAPH_VIEW_ID = 'chat-threads-graph'
     const PANEL_CONV_SLOT = 'chatThreads.panel.conversation'
     const DEFAULT_PANEL_WIDTH = 440
     const MIN_PANEL_WIDTH = 280
@@ -141,6 +144,27 @@ window.__ModuleLoader__.load({
         'header.badge': 'Thread · {label}',
         'header.dockRight': '回到主对话并在右侧打开',
         'header.dockRightShort': '右侧展开',
+        'graph.tabLabel': '图谱',
+        'graph.expandAll': '全展开',
+        'graph.collapseAll': '全收起',
+        'graph.fitView': '适应画布',
+        'graph.resetLayout': '重置排布',
+        'graph.zoomIn': '放大',
+        'graph.zoomOut': '缩小',
+        'graph.stats': '{m} 个主对话 · {n} 个 Thread',
+        'graph.current': '当前',
+        'graph.noThreads': '暂无 Thread',
+        'graph.threadCount': '{n} 个 Thread',
+        'graph.noIntro': '暂无对话简介',
+        'graph.openMain': '打开该主对话',
+        'graph.cardToggleHint': '点击展开/收起 Threads，拖拽可移动节点',
+        'graph.tipQ': '首个问题',
+        'graph.tipA': 'AI 回答',
+        'graph.tipEmpty': '该 Thread 尚未发起新提问',
+        'graph.tipAnchor': '起始锚点',
+        'graph.tipLoading': '正在加载摘要…',
+        'graph.emptyWorkspace': '当前工作区暂无活跃主对话',
+        'graph.dragHint': '拖拽画布平移 · 滚轮缩放 · 拖拽节点自由排布',
       },
       en: {
         'action.open': 'Open thread',
@@ -174,6 +198,27 @@ window.__ModuleLoader__.load({
         'header.badge': 'Thread · {label}',
         'header.dockRight': 'Return to main stream and open in right panel',
         'header.dockRightShort': 'Dock right',
+        'graph.tabLabel': 'Graph',
+        'graph.expandAll': 'Expand all',
+        'graph.collapseAll': 'Collapse all',
+        'graph.fitView': 'Fit view',
+        'graph.resetLayout': 'Reset layout',
+        'graph.zoomIn': 'Zoom in',
+        'graph.zoomOut': 'Zoom out',
+        'graph.stats': '{m} chats · {n} threads',
+        'graph.current': 'Current',
+        'graph.noThreads': 'No threads',
+        'graph.threadCount': '{n} thread(s)',
+        'graph.noIntro': 'No summary yet',
+        'graph.openMain': 'Open this conversation',
+        'graph.cardToggleHint': 'Click to expand/collapse threads, drag to move',
+        'graph.tipQ': 'First question',
+        'graph.tipA': 'AI reply',
+        'graph.tipEmpty': 'No follow-up question in this thread yet',
+        'graph.tipAnchor': 'Starter reply',
+        'graph.tipLoading': 'Loading summary…',
+        'graph.emptyWorkspace': 'No active main conversations in this workspace',
+        'graph.dragHint': 'Drag canvas to pan · Scroll to zoom · Drag any node freely',
       },
     }
 
@@ -301,6 +346,64 @@ window.__ModuleLoader__.load({
       `.dsh-thr-rail-tip-label { display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 999px; background: var(--tip-color, #3B82F6); color: #FFFFFF; font-size: 11px; font-weight: 700; letter-spacing: 0.01em; }`,
       `.dsh-thr-rail-tip-count { font-size: 11px; font-weight: 600; color: var(--tip-color, #3B82F6); font-variant-numeric: tabular-nums; white-space: nowrap; }`,
       `.dsh-thr-rail-tip-snippet { font-size: 12px; line-height: 1.42; color: var(--dsw-alias-label-secondary, #d4d4d8); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }`,
+
+      /* Obsidian-style Thread Graph Tab (conversation.view, full-bleed canvas) */
+      `[data-conversation-scroll]:has([data-dsh-thread-graph-root]) > [data-composer-seat] { display: none !important; }`,
+      `[data-conversation-content]:has([data-dsh-thread-graph-root]) > .dsh-thr-rail-host { display: none !important; }`,
+      `.dsh-thr-graph-root { position: relative; width: 100%; height: 100%; min-height: 0; overflow: hidden; user-select: none; touch-action: none; background-color: var(--dsw-alias-bg-base); background-image: radial-gradient(color-mix(in srgb, var(--dsw-alias-border-l3, rgba(128,128,128,0.3)) 72%, transparent) 1.1px, transparent 1.1px); background-size: 24px 24px; cursor: grab; }`,
+      `.dsh-thr-graph-root[data-panning="true"] { cursor: grabbing; }`,
+      `.dsh-thr-graph-stage { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; }`,
+      `.dsh-thr-graph-edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }`,
+      `.dsh-thr-graph-edge { fill: none; stroke-width: 2; stroke-linecap: round; opacity: 0.56; transition: opacity 140ms ease, stroke-width 140ms ease; }`,
+      `.dsh-thr-graph-edge[data-highlighted="true"] { opacity: 1; stroke-width: 3; }`,
+      `.dsh-thr-graph-edge[data-dimmed="true"] { opacity: 0.14; }`,
+
+      /* Graph floating toolbar (top-right) & subtle hint (bottom-left) */
+      `.dsh-thr-graph-toolbar { position: absolute; top: 14px; right: 16px; z-index: 12; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, #1c1c1e) 82%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3); border: 1px solid var(--dsw-alias-border-l2, rgba(128,128,128,0.26)); box-shadow: 0 6px 20px rgba(0,0,0,0.16); }`,
+      `.dsh-thr-graph-stat { padding: 0 8px 0 6px; font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; border-right: 1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.22)); }`,
+      `.dsh-thr-graph-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 26px; padding: 0 10px; border: none; border-radius: 999px; background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background-color 110ms ease, color 110ms ease; }`,
+      `.dsh-thr-graph-btn-icon { width: 26px; padding: 0; }`,
+      `@media (hover: hover) { .dsh-thr-graph-btn:hover { background: var(--dsw-alias-interactive-bg-hover); } }`,
+      `.dsh-thr-graph-btn:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }`,
+      `.dsh-thr-graph-zoom-val { min-width: 38px; text-align: center; font-size: 11px; font-weight: 600; color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; }`,
+      `.dsh-thr-graph-hint { position: absolute; left: 16px; bottom: 14px; z-index: 10; padding: 5px 11px; border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, #1c1c1e) 72%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.2)); font-size: 11px; color: var(--dsw-alias-label-tertiary); pointer-events: none; }`,
+      `.dsh-thr-graph-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--dsw-alias-label-tertiary); font-size: 14px; }`,
+
+      /* Main conversation rounded-rectangle center card node */
+      `.dsh-thr-gcard { position: absolute; width: 224px; min-height: 82px; padding: 11px 13px; border-radius: 14px; background: var(--dsw-alias-bg-layer-1, #1f2937); border: 1.5px solid var(--dsw-alias-border-l2, rgba(128,128,128,0.3)); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14); color: var(--dsw-alias-label-primary); display: flex; flex-direction: column; gap: 5px; box-sizing: border-box; cursor: grab; transform: translate(-50%, -50%); transition: box-shadow 140ms ease, border-color 140ms ease, opacity 140ms ease; }`,
+      `.dsh-thr-gcard:active { cursor: grabbing; }`,
+      `@media (hover: hover) { .dsh-thr-gcard:hover { border-color: var(--dsw-alias-state-business-primary, #3B82F6); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.2); } }`,
+      `.dsh-thr-gcard[data-current="true"] { border-color: var(--dsw-alias-state-business-primary, #3B82F6); box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary, #3B82F6) 24%, transparent), 0 8px 24px rgba(0, 0, 0, 0.18); }`,
+      `.dsh-thr-gcard[data-highlighted="true"] { border-color: var(--dsh-thr-gcard-accent, #3B82F6); box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--dsh-thr-gcard-accent, #3B82F6) 36%, transparent), 0 10px 26px rgba(0, 0, 0, 0.22); }`,
+      `.dsh-thr-gcard[data-dimmed="true"] { opacity: 0.28; }`,
+      `.dsh-thr-gcard-head { display: flex; align-items: center; gap: 6px; min-width: 0; }`,
+      `.dsh-thr-gcard-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; line-height: 18px; color: var(--dsw-alias-label-primary); }`,
+      `.dsh-thr-gcard-cur { flex: none; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-state-business-primary, #3B82F6) 18%, transparent); color: var(--dsw-alias-state-business-primary, #3B82F6); font-size: 10px; font-weight: 700; line-height: 15px; }`,
+      `.dsh-thr-gcard-open { flex: none; width: 20px; height: 20px; padding: 0; border: none; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-tertiary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0.6; transition: opacity 100ms ease, background-color 100ms ease, color 100ms ease; }`,
+      `@media (hover: hover) { .dsh-thr-gcard:hover .dsh-thr-gcard-open { opacity: 1; } .dsh-thr-gcard-open:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); } }`,
+      `.dsh-thr-gcard-intro { font-size: 11.5px; line-height: 1.42; color: var(--dsw-alias-label-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; min-height: 16px; }`,
+      `.dsh-thr-gcard-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 2px; }`,
+      `.dsh-thr-gcard-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px; background: var(--dsw-alias-bg-layer-2, rgba(128,128,128,0.14)); color: var(--dsw-alias-label-secondary); font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; }`,
+      `.dsh-thr-gcard-pill[data-has="true"] { background: color-mix(in srgb, var(--dsw-alias-state-business-primary, #3B82F6) 15%, transparent); color: var(--dsw-alias-state-business-primary, #3B82F6); }`,
+
+      /* Thread dot node (exact same color & subtree count as floating dots pill) */
+      `.dsh-thr-gdot-wrap { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: grab; transition: opacity 140ms ease; }`,
+      `.dsh-thr-gdot-wrap:active { cursor: grabbing; }`,
+      `.dsh-thr-gdot-wrap[data-dimmed="true"] { opacity: 0.22; }`,
+      `.dsh-thr-gdot { width: 32px; height: 32px; border-radius: 999px; border: 2px solid color-mix(in srgb, #FFFFFF 70%, var(--dot-color)); background: var(--dot-color, #3B82F6); color: #FFFFFF; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; justify-content: center; box-shadow: inset 0 1.5px 2px rgba(255,255,255,0.34), 0 3px 12px color-mix(in srgb, var(--dot-color, #3B82F6) 46%, transparent); transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease; }`,
+      `.dsh-thr-gdot[data-nested="true"] { width: 28px; height: 28px; font-size: 11px; }`,
+      `@media (hover: hover) { .dsh-thr-gdot-wrap:hover .dsh-thr-gdot { transform: scale(1.16); box-shadow: inset 0 1.5px 2px rgba(255,255,255,0.45), 0 0 0 5px color-mix(in srgb, var(--dot-color, #3B82F6) 28%, transparent), 0 4px 16px color-mix(in srgb, var(--dot-color, #3B82F6) 56%, transparent); } }`,
+      `.dsh-thr-gdot-wrap[data-highlighted="true"] .dsh-thr-gdot { box-shadow: inset 0 1.5px 2px rgba(255,255,255,0.45), 0 0 0 4px color-mix(in srgb, var(--dot-color, #3B82F6) 32%, transparent), 0 4px 14px color-mix(in srgb, var(--dot-color, #3B82F6) 55%, transparent); }`,
+      `.dsh-thr-gdot-label { padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-bg-base, #111827) 84%, transparent); border: 1px solid color-mix(in srgb, var(--dot-color, #3B82F6) 38%, transparent); color: var(--dsw-alias-label-secondary); font-size: 10px; font-weight: 700; line-height: 14px; white-space: nowrap; pointer-events: none; }`,
+
+      /* Hover Q&A preview card for Thread dots in Graph view */
+      `@keyframes dsh-thr-gtip-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }`,
+      `.dsh-thr-gtip { position: fixed; z-index: 10030; width: 310px; max-width: calc(100vw - 24px); padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, #18181b) 95%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border: 1px solid color-mix(in srgb, var(--tip-color, #3B82F6) 52%, var(--dsw-alias-border-l2, rgba(128,128,128,0.28))); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32); pointer-events: none; display: flex; flex-direction: column; gap: 7px; box-sizing: border-box; transform: translate(-50%, 0); animation: dsh-thr-gtip-in 130ms ease-out; }`,
+      `.dsh-thr-gtip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }`,
+      `.dsh-thr-gtip-sec { display: flex; flex-direction: column; gap: 2px; }`,
+      `.dsh-thr-gtip-k { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--tip-color, #3B82F6); }`,
+      `.dsh-thr-gtip-v { font-size: 12px; line-height: 1.44; color: var(--dsw-alias-label-primary); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }`,
+      `.dsh-thr-gtip-muted { font-size: 11.5px; line-height: 1.4; color: var(--dsw-alias-label-tertiary); font-style: italic; }`,
 
       /* Inline toast notice for rare fork errors */
       `.dsh-thr-toast { position: fixed; right: 20px; bottom: 20px; z-index: 9999; max-width: 360px; padding: 10px 14px; border-radius: var(--dsw-radius-md, 10px); background: var(--dsw-alias-bg-layer-2, #1f2937); color: var(--dsw-alias-label-primary, #ffffff); border: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.16)); box-shadow: 0 8px 24px rgba(0,0,0,0.22); font-size: 13px; line-height: 1.4; pointer-events: auto; }`,
@@ -515,6 +618,157 @@ window.__ModuleLoader__.load({
         remainingAbove: start,
         remainingBelow: Math.max(0, total - end),
       }
+    }
+
+    function readAllGraphStates(storage) {
+      const raw = safeStorageGet(storage, GRAPH_STATE_KEY)
+      if (!raw) return {}
+      try {
+        const parsed = JSON.parse(raw)
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+      } catch {
+        return {}
+      }
+    }
+
+    function readGraphWorkspaceState(storage, workspaceKey) {
+      if (!workspaceKey) return { positions: {}, view: null, collapsedRoots: [] }
+      const all = readAllGraphStates(storage)
+      const entry = all[workspaceKey]
+      if (!entry || typeof entry !== 'object') return { positions: {}, view: null, collapsedRoots: [] }
+      const positions = {}
+      if (entry.positions && typeof entry.positions === 'object') {
+        for (const [k, pt] of Object.entries(entry.positions)) {
+          if (pt && typeof pt.x === 'number' && Number.isFinite(pt.x) && typeof pt.y === 'number' && Number.isFinite(pt.y)) {
+            positions[k] = { x: Math.round(pt.x), y: Math.round(pt.y) }
+          }
+        }
+      }
+      let view = null
+      if (entry.view && typeof entry.view === 'object') {
+        const { x, y, scale } = entry.view
+        if (typeof x === 'number' && Number.isFinite(x) && typeof y === 'number' && Number.isFinite(y) && typeof scale === 'number' && Number.isFinite(scale) && scale > 0) {
+          view = { x: Math.round(x), y: Math.round(y), scale: Math.max(0.25, Math.min(2.4, Number(scale.toFixed(3)))) }
+        }
+      }
+      const collapsedRoots = Array.isArray(entry.collapsedRoots)
+        ? Array.from(new Set(entry.collapsedRoots.filter(id => typeof id === 'string' && id.trim())))
+        : []
+      return { positions, view, collapsedRoots }
+    }
+
+    function writeGraphWorkspaceState(storage, workspaceKey, state) {
+      if (!storage || !workspaceKey || !state) return
+      const all = readAllGraphStates(storage)
+      all[workspaceKey] = {
+        positions: state.positions || {},
+        view: state.view || null,
+        collapsedRoots: Array.isArray(state.collapsedRoots) ? state.collapsedRoots : [],
+        updatedAt: Date.now(),
+      }
+      safeStorageSet(storage, GRAPH_STATE_KEY, JSON.stringify(all))
+    }
+
+    function selectWorkspaceMainSessions(workspacesSnap, sessionsSnap, currentRootSessionId) {
+      const byId = sessionsSnap?.byId || {}
+      const archivedSet = new Set(Array.isArray(workspacesSnap?.archivedSessionIds) ? workspacesSnap.archivedSessionIds : [])
+      const items = Array.isArray(workspacesSnap?.items) ? workspacesSnap.items : []
+      const ownerWs = currentRootSessionId
+        ? items.find(ws => Array.isArray(ws?.sessionIds) && ws.sessionIds.includes(currentRootSessionId))
+        : items[0]
+      const rawIds = ownerWs && Array.isArray(ownerWs.sessionIds)
+        ? ownerWs.sessionIds
+        : (currentRootSessionId ? [currentRootSessionId] : [])
+      const seen = new Set()
+      const result = []
+      for (const sid of rawIds) {
+        if (typeof sid !== 'string' || !sid || seen.has(sid)) continue
+        seen.add(sid)
+        if (archivedSet.has(sid)) continue
+        const summary = byId[sid]
+        if (summary && (summary.origin === 'side' || summary.origin === 'subagent')) continue
+        if (summary?.blank === true && sid !== currentRootSessionId) continue
+        result.push({
+          id: sid,
+          title: (summary?.title || summary?.displayTitle || sid).trim() || sid,
+          updatedAt: typeof summary?.updatedAt === 'number' ? summary.updatedAt : 0,
+          isCurrent: sid === currentRootSessionId,
+        })
+      }
+      // Ensure currentRootSessionId is present if not archived
+      if (currentRootSessionId && !seen.has(currentRootSessionId) && !archivedSet.has(currentRootSessionId)) {
+        const summary = byId[currentRootSessionId]
+        if (!summary || (summary.origin !== 'side' && summary.origin !== 'subagent')) {
+          result.unshift({
+            id: currentRootSessionId,
+            title: (summary?.title || summary?.displayTitle || currentRootSessionId).trim() || currentRootSessionId,
+            updatedAt: typeof summary?.updatedAt === 'number' ? summary.updatedAt : Date.now(),
+            isCurrent: true,
+          })
+        }
+      }
+      result.sort((a, b) => {
+        if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1
+        if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt
+        return a.id.localeCompare(b.id)
+      })
+      return result
+    }
+
+    function computeInitialGraphLayout(mains, threadsSnap, expandedRoots) {
+      const positions = {}
+      const cols = Math.max(1, Math.min(3, Math.ceil(Math.sqrt(Math.max(1, mains.length)))))
+      // Pre-compute each main cluster's direct threads and approximate radius for collision-free spacing.
+      const clusters = mains.map((main) => {
+        const rootThreads = threadsSnap.items.filter(it => it.rootSessionId === main.id)
+        const direct = getDirectThreadsForSession(threadsSnap, main.id)
+        const expanded = expandedRoots.has(main.id) && direct.length > 0
+        let maxDepth = 0
+        if (expanded) {
+          for (const thr of rootThreads) maxDepth = Math.max(maxDepth, thr.depth || 1)
+        }
+        const radius = expanded ? (155 + Math.max(0, maxDepth - 1) * 96 + Math.min(80, direct.length * 10)) : 120
+        return { main, rootThreads, direct, expanded, radius }
+      })
+
+      const maxRadius = clusters.reduce((m, c) => Math.max(m, c.radius), 150)
+      const cellW = Math.max(360, Math.round(maxRadius * 2.18))
+      const cellH = Math.max(260, Math.round(maxRadius * 1.92))
+
+      const placeSubtree = (parentNodeId, parentX, parentY, children, baseAngle, spreadAngle, dist, depth) => {
+        const n = children.length
+        if (n === 0) return
+        for (let i = 0; i < n; i++) {
+          const child = children[i]
+          const angle = depth === 1
+            ? (-Math.PI / 2) + (i * (2 * Math.PI)) / n
+            : (n === 1 ? baseAngle : baseAngle - spreadAngle / 2 + (i * spreadAngle) / (n - 1))
+          const x = Math.round(parentX + Math.cos(angle) * dist)
+          const y = Math.round(parentY + Math.sin(angle) * dist)
+          positions[`thread:${child.id}`] = { x, y }
+          const grandChildren = (threadsSnap.childrenByParentId.get(child.id) || [])
+            .slice()
+            .sort((a, b) => (a.anchorSeq ?? a.createdAt) - (b.anchorSeq ?? b.createdAt))
+          if (grandChildren.length > 0) {
+            const childSpread = Math.min(Math.PI * 0.85, Math.max(0.55, (grandChildren.length - 1) * 0.45))
+            placeSubtree(`thread:${child.id}`, x, y, grandChildren, angle, childSpread, 98, depth + 1)
+          }
+        }
+      }
+
+      clusters.forEach((cluster, index) => {
+        const row = Math.floor(index / cols)
+        const col = index % cols
+        const cx = Math.round(col * cellW)
+        const cy = Math.round(row * cellH)
+        positions[`main:${cluster.main.id}`] = { x: cx, y: cy }
+        if (cluster.expanded) {
+          const r1 = cluster.direct.length <= 4 ? 156 : Math.min(220, 148 + cluster.direct.length * 11)
+          placeSubtree(`main:${cluster.main.id}`, cx, cy, cluster.direct, 0, Math.PI * 2, r1, 1)
+        }
+      })
+
+      return positions
     }
 
     function getLineage(snapshot, threadId) {
@@ -799,6 +1053,21 @@ window.__ModuleLoader__.load({
             return
           }
           commit({ ...byRoot, [rootSessionId]: [...current, threadId] }, nextFocus, true)
+        },
+        openChain(rootSessionId, orderedThreadIds) {
+          if (!rootSessionId || !Array.isArray(orderedThreadIds)) return
+          const unique = []
+          const seen = new Set()
+          for (const id of orderedThreadIds) {
+            if (typeof id === 'string' && id.trim() && !seen.has(id.trim())) {
+              seen.add(id.trim())
+              unique.push(id.trim())
+            }
+          }
+          if (unique.length === 0) return
+          const lastId = unique[unique.length - 1]
+          const nextFocus = { threadId: lastId, seq: focusSignal.seq + 1 }
+          commit({ ...byRoot, [rootSessionId]: unique }, nextFocus, true)
         },
         close(rootSessionId, threadId) {
           const current = byRoot[rootSessionId]
@@ -2004,6 +2273,685 @@ window.__ModuleLoader__.load({
       )
     })
 
+    function switchMainToChatTab() {
+      if (typeof document === 'undefined') return
+      const mainSlot = document.querySelector('[data-slot="main"]')
+      const tabList = mainSlot?.querySelector('[data-conversation-tabs]')
+      if (!tabList) return
+      const firstTab = tabList.querySelector('[role="tab"]')
+      if (firstTab && firstTab.getAttribute('aria-selected') !== 'true') {
+        firstTab.click()
+      }
+    }
+
+    /* Obsidian-style Workspace Thread Graph View (conversation.view tab between Chat and Trajectory) */
+    const ThreadGraphView = memo(function ThreadGraphView({
+      sessionId,
+      useWorkspaces,
+      useSessions,
+      threadsStore,
+      storage,
+      onJumpFromGraph,
+      onOpenMainSession,
+      t,
+    }) {
+      const workspacesSnap = useWorkspaces ? useWorkspaces(s => s) : null
+      const sessionsSnap = useSessions ? useSessions(s => s) : null
+      const threadsSnap = useObservable(threadsStore)
+
+      const currentRootSessionId = useMemo(() => {
+        if (!sessionId) return null
+        const thr = threadsSnap.byThreadSessionId.get(sessionId)
+        return thr ? thr.rootSessionId : sessionId
+      }, [sessionId, threadsSnap.byThreadSessionId])
+
+      const workspaceKey = useMemo(() => {
+        const items = Array.isArray(workspacesSnap?.items) ? workspacesSnap.items : []
+        const ownerWs = currentRootSessionId
+          ? items.find(ws => Array.isArray(ws?.sessionIds) && ws.sessionIds.includes(currentRootSessionId))
+          : items[0]
+        return ownerWs?.workspaceId || 'default'
+      }, [workspacesSnap, currentRootSessionId])
+
+      const mains = useMemo(
+        () => selectWorkspaceMainSessions(workspacesSnap, sessionsSnap, currentRootSessionId),
+        [workspacesSnap, sessionsSnap, currentRootSessionId],
+      )
+
+      const threadsByRoot = useMemo(() => {
+        const map = new Map()
+        const mainSet = new Set(mains.map(m => m.id))
+        for (const thr of threadsSnap.items) {
+          if (!mainSet.has(thr.rootSessionId)) continue
+          let list = map.get(thr.rootSessionId)
+          if (!list) {
+            list = []
+            map.set(thr.rootSessionId, list)
+          }
+          list.push(thr)
+        }
+        return map
+      }, [mains, threadsSnap.items])
+
+      const threadedMainIds = useMemo(
+        () => mains.filter(m => (threadsByRoot.get(m.id)?.length || 0) > 0).map(m => m.id),
+        [mains, threadsByRoot],
+      )
+
+      /* Restore persisted per-workspace graph state (positions, pan/zoom view, collapsed roots) */
+      const savedInit = useMemo(() => readGraphWorkspaceState(storage, workspaceKey), [storage, workspaceKey])
+      const [collapsedRoots, setCollapsedRoots] = useState(() => new Set(savedInit.collapsedRoots))
+      const expandedRoots = useMemo(() => {
+        const set = new Set()
+        for (const id of threadedMainIds) {
+          if (!collapsedRoots.has(id)) set.add(id)
+        }
+        return set
+      }, [threadedMainIds, collapsedRoots])
+
+      /* Fetch main conversation intros & thread first Q/A summaries from Host */
+      const [summaries, setSummaries] = useState(() => ({ mains: {}, threads: {} }))
+      const fetchedMainIdsRef = useRef(new Set())
+      const fetchedThreadIdsRef = useRef(new Set())
+
+      useEffect(() => {
+        const missingMains = mains.map(m => m.id).filter(id => !fetchedMainIdsRef.current.has(id))
+        const allVisibleThreadSessIds = []
+        for (const list of threadsByRoot.values()) {
+          for (const thr of list) {
+            if (!fetchedThreadIdsRef.current.has(thr.threadSessionId)) {
+              allVisibleThreadSessIds.push(thr.threadSessionId)
+            }
+          }
+        }
+        if (missingMains.length === 0 && allVisibleThreadSessIds.length === 0) return
+        for (const id of missingMains) fetchedMainIdsRef.current.add(id)
+        for (const id of allVisibleThreadSessIds) fetchedThreadIdsRef.current.add(id)
+
+        let cancelled = false
+        void postJson(API_GRAPH_SUMMARIES_PATH, {
+          mainSessionIds: missingMains,
+          threadSessionIds: allVisibleThreadSessIds,
+        }).then((res) => {
+          if (cancelled || !res) return
+          setSummaries(prev => ({
+            mains: { ...prev.mains, ...(res.mains || {}) },
+            threads: { ...prev.threads, ...(res.threads || {}) },
+          }))
+        }).catch(() => {
+          for (const id of missingMains) fetchedMainIdsRef.current.delete(id)
+          for (const id of allVisibleThreadSessIds) fetchedThreadIdsRef.current.delete(id)
+        })
+        return () => { cancelled = true }
+      }, [mains, threadsByRoot])
+
+      /* Node positions (restored from localStorage, seeded by clustered radial layout for new nodes) */
+      const [positions, setPositions] = useState(() => savedInit.positions || {})
+      useEffect(() => {
+        const ideal = computeInitialGraphLayout(mains, threadsSnap, expandedRoots)
+        setPositions((prev) => {
+          const next = { ...prev }
+          let changed = false
+          for (const [key, pt] of Object.entries(ideal)) {
+            if (!next[key]) {
+              // If a thread just expanded under an already-dragged main card, offset relative to main card.
+              if (key.startsWith('thread:')) {
+                const thrId = key.slice(7)
+                const thr = threadsSnap.byId.get(thrId)
+                const mainKey = thr ? `main:${thr.rootSessionId}` : null
+                if (mainKey && prev[mainKey] && ideal[mainKey]) {
+                  next[key] = {
+                    x: Math.round(pt.x + (prev[mainKey].x - ideal[mainKey].x)),
+                    y: Math.round(pt.y + (prev[mainKey].y - ideal[mainKey].y)),
+                  }
+                  changed = true
+                  continue
+                }
+              }
+              next[key] = pt
+              changed = true
+            }
+          }
+          return changed ? next : prev
+        })
+      }, [mains, threadsSnap, expandedRoots])
+
+      /* Build visible thread list & edges */
+      const visibleThreads = useMemo(() => {
+        const out = []
+        for (const main of mains) {
+          if (!expandedRoots.has(main.id)) continue
+          const list = threadsByRoot.get(main.id) || []
+          for (const thr of list) out.push(thr)
+        }
+        return out
+      }, [mains, threadsByRoot, expandedRoots])
+
+      const edges = useMemo(() => {
+        const list = []
+        for (const thr of visibleThreads) {
+          const fromKey = thr.parentThreadId ? `thread:${thr.parentThreadId}` : `main:${thr.rootSessionId}`
+          const toKey = `thread:${thr.id}`
+          list.push({
+            id: `${fromKey}->${toKey}`,
+            fromKey,
+            toKey,
+            thread: thr,
+            color: resolveThreadPalette(thr).bright,
+          })
+        }
+        return list
+      }, [visibleThreads])
+
+      /* Pan & Zoom viewport state (restored from localStorage if saved) */
+      const rootRef = useRef(null)
+      const [view, setView] = useState(() => savedInit.view || { x: 320, y: 240, scale: 1 })
+      const [panning, setPanning] = useState(false)
+      const didInitialFitRef = useRef(Boolean(savedInit.view))
+      const lastWorkspaceKeyRef = useRef(workspaceKey)
+      const latestStateRef = useRef({ positions, view, collapsedRoots })
+      latestStateRef.current = { positions, view, collapsedRoots }
+
+      /* Reload saved layout/zoom when switching between different workspaces */
+      useEffect(() => {
+        if (lastWorkspaceKeyRef.current === workspaceKey) return
+        lastWorkspaceKeyRef.current = workspaceKey
+        const restored = readGraphWorkspaceState(storage, workspaceKey)
+        setPositions(restored.positions || {})
+        setCollapsedRoots(new Set(restored.collapsedRoots))
+        if (restored.view) {
+          setView(restored.view)
+          didInitialFitRef.current = true
+        } else {
+          didInitialFitRef.current = false
+        }
+      }, [storage, workspaceKey])
+
+      /* Debounced persistence to localStorage + flush on unmount so drag/pan/zoom/collapse always survive */
+      const dirtyRef = useRef(false)
+      const saveTimerRef = useRef(null)
+      const flushGraphState = useCallback(() => {
+        if (saveTimerRef.current) {
+          clearTimeout(saveTimerRef.current)
+          saveTimerRef.current = null
+        }
+        if (!dirtyRef.current) return
+        dirtyRef.current = false
+        const cur = latestStateRef.current
+        writeGraphWorkspaceState(storage, workspaceKey, {
+          positions: cur.positions,
+          view: cur.view,
+          collapsedRoots: Array.from(cur.collapsedRoots),
+        })
+      }, [storage, workspaceKey])
+
+      const scheduleSaveGraphState = useCallback(() => {
+        dirtyRef.current = true
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = setTimeout(() => {
+          saveTimerRef.current = null
+          flushGraphState()
+        }, 160)
+      }, [flushGraphState])
+
+      useEffect(() => () => { flushGraphState() }, [flushGraphState])
+
+      const fitToView = useCallback((customPositions) => {
+        const el = rootRef.current
+        if (!el) return
+        const rect = el.getBoundingClientRect()
+        if (rect.width <= 0 || rect.height <= 0) return
+        const posMap = customPositions || positions
+        const activeKeys = [
+          ...mains.map(m => `main:${m.id}`),
+          ...visibleThreads.map(thr => `thread:${thr.id}`),
+        ]
+        if (activeKeys.length === 0) return
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+        for (const k of activeKeys) {
+          const pt = posMap[k]
+          if (!pt) continue
+          const padX = k.startsWith('main:') ? 130 : 34
+          const padY = k.startsWith('main:') ? 60 : 34
+          minX = Math.min(minX, pt.x - padX)
+          maxX = Math.max(maxX, pt.x + padX)
+          minY = Math.min(minY, pt.y - padY)
+          maxY = Math.max(maxY, pt.y + padY)
+        }
+        if (!Number.isFinite(minX)) return
+        const graphW = Math.max(240, maxX - minX)
+        const graphH = Math.max(180, maxY - minY)
+        const pad = 56
+        const scale = Math.max(0.32, Math.min(1.18, Math.min((rect.width - pad * 2) / graphW, (rect.height - pad * 2) / graphH)))
+        const centerX = (minX + maxX) / 2
+        const centerY = (minY + maxY) / 2
+        const nextView = {
+          x: Math.round(rect.width / 2 - centerX * scale),
+          y: Math.round(rect.height / 2 - centerY * scale),
+          scale: Number(scale.toFixed(3)),
+        }
+        setView(nextView)
+        latestStateRef.current.view = nextView
+        scheduleSaveGraphState()
+      }, [mains, visibleThreads, positions, scheduleSaveGraphState])
+
+      useEffect(() => {
+        if (didInitialFitRef.current || mains.length === 0) return
+        if (!positions[`main:${mains[0].id}`]) return
+        didInitialFitRef.current = true
+        const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => fitToView(positions)) : null
+        return () => { if (raf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf) }
+      }, [mains, positions, fitToView])
+
+      /* Hover focus lineage + floating Q/A preview card */
+      const [hoveredThread, setHoveredThread] = useState(null)
+      const highlightedKeys = useMemo(() => {
+        if (!hoveredThread) return null
+        const set = new Set([`main:${hoveredThread.thread.rootSessionId}`])
+        const chain = getLineage(threadsSnap, hoveredThread.thread.id)
+        for (const node of chain) set.add(`thread:${node.id}`)
+        return set
+      }, [hoveredThread, threadsSnap])
+
+      /* Background pan */
+      const handleCanvasPointerDown = useCallback((event) => {
+        if (event.button !== 0) return
+        if (event.target?.closest?.('[data-graph-interactive]')) return
+        const rootEl = rootRef.current
+        if (!rootEl) return
+        const startX = event.clientX
+        const startY = event.clientY
+        const startView = view
+        setPanning(true)
+        setHoveredThread(null)
+        try { rootEl.setPointerCapture(event.pointerId) } catch {}
+        const onMove = (e) => {
+          setView((prev) => {
+            const next = {
+              ...prev,
+              x: Math.round(startView.x + (e.clientX - startX)),
+              y: Math.round(startView.y + (e.clientY - startY)),
+            }
+            latestStateRef.current.view = next
+            return next
+          })
+        }
+        const onUp = () => {
+          setPanning(false)
+          window.removeEventListener('pointermove', onMove)
+          window.removeEventListener('pointerup', onUp)
+          window.removeEventListener('pointercancel', onUp)
+          dirtyRef.current = true
+          flushGraphState()
+        }
+        window.addEventListener('pointermove', onMove)
+        window.addEventListener('pointerup', onUp)
+        window.addEventListener('pointercancel', onUp)
+      }, [view, flushGraphState])
+
+      /* Wheel zoom around cursor */
+      const handleWheel = useCallback((event) => {
+        const rootEl = rootRef.current
+        if (!rootEl) return
+        event.preventDefault()
+        const rect = rootEl.getBoundingClientRect()
+        const mx = event.clientX - rect.left
+        const my = event.clientY - rect.top
+        const factor = event.deltaY < 0 ? 1.1 : 0.91
+        setView((prev) => {
+          const nextScale = Math.max(0.25, Math.min(2.4, Number((prev.scale * factor).toFixed(3))))
+          const ratio = nextScale / prev.scale
+          const next = {
+            x: Math.round(mx - (mx - prev.x) * ratio),
+            y: Math.round(my - (my - prev.y) * ratio),
+            scale: nextScale,
+          }
+          latestStateRef.current.view = next
+          return next
+        })
+        scheduleSaveGraphState()
+      }, [scheduleSaveGraphState])
+
+      /* Node drag (with <5px click detection); dragging a Main card translates its child threads smoothly */
+      const startNodeDrag = useCallback((nodeKey, followerKeys, onClickIfStatic, event) => {
+        if (event.button !== 0) return
+        event.stopPropagation()
+        const startX = event.clientX
+        const startY = event.clientY
+        const scale = view.scale || 1
+        const originPositions = {}
+        for (const k of [nodeKey, ...followerKeys]) {
+          if (positions[k]) originPositions[k] = { ...positions[k] }
+        }
+        let moved = false
+        const onMove = (e) => {
+          const rawDx = e.clientX - startX
+          const rawDy = e.clientY - startY
+          if (!moved && Math.hypot(rawDx, rawDy) >= 5) {
+            moved = true
+            setHoveredThread(null)
+          }
+          if (!moved) return
+          const dx = rawDx / scale
+          const dy = rawDy / scale
+          setPositions((prev) => {
+            const next = { ...prev }
+            for (const [k, orig] of Object.entries(originPositions)) {
+              next[k] = { x: Math.round(orig.x + dx), y: Math.round(orig.y + dy) }
+            }
+            latestStateRef.current.positions = next
+            return next
+          })
+        }
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove)
+          window.removeEventListener('pointerup', onUp)
+          window.removeEventListener('pointercancel', onUp)
+          if (moved) {
+            dirtyRef.current = true
+            flushGraphState()
+          } else if (typeof onClickIfStatic === 'function') {
+            onClickIfStatic()
+          }
+        }
+        window.addEventListener('pointermove', onMove)
+        window.addEventListener('pointerup', onUp)
+        window.addEventListener('pointercancel', onUp)
+      }, [view.scale, positions, flushGraphState])
+
+      const allExpanded = threadedMainIds.length > 0 && threadedMainIds.every(id => expandedRoots.has(id))
+      const handleToggleExpandAll = useCallback(() => {
+        setHoveredThread(null)
+        if (allExpanded) {
+          const nextCollapsed = new Set(threadedMainIds)
+          setCollapsedRoots(nextCollapsed)
+          latestStateRef.current.collapsedRoots = nextCollapsed
+          scheduleSaveGraphState()
+        } else {
+          const nextCollapsed = new Set()
+          setCollapsedRoots(nextCollapsed)
+          latestStateRef.current.collapsedRoots = nextCollapsed
+          const fresh = computeInitialGraphLayout(mains, threadsSnap, new Set(threadedMainIds))
+          setPositions((prev) => {
+            const merged = { ...fresh, ...prev }
+            latestStateRef.current.positions = merged
+            return merged
+          })
+          scheduleSaveGraphState()
+        }
+      }, [allExpanded, threadedMainIds, mains, threadsSnap, scheduleSaveGraphState])
+
+      const handleToggleMainCard = useCallback((mainId) => {
+        setHoveredThread(null)
+        setCollapsedRoots((prev) => {
+          const next = new Set(prev)
+          if (next.has(mainId)) next.delete(mainId)
+          else next.add(mainId)
+          latestStateRef.current.collapsedRoots = next
+          return next
+        })
+        scheduleSaveGraphState()
+      }, [scheduleSaveGraphState])
+
+      const handleResetLayout = useCallback(() => {
+        setHoveredThread(null)
+        const fresh = computeInitialGraphLayout(mains, threadsSnap, expandedRoots)
+        setPositions(fresh)
+        latestStateRef.current.positions = fresh
+        fitToView(fresh)
+      }, [mains, threadsSnap, expandedRoots, fitToView])
+
+      const handleStepZoom = useCallback((factor) => {
+        const rootEl = rootRef.current
+        const cx = rootEl ? rootEl.clientWidth / 2 : 400
+        const cy = rootEl ? rootEl.clientHeight / 2 : 300
+        setView((prev) => {
+          const nextScale = Math.max(0.25, Math.min(2.4, Number((prev.scale * factor).toFixed(3))))
+          const ratio = nextScale / prev.scale
+          const next = {
+            x: Math.round(cx - (cx - prev.x) * ratio),
+            y: Math.round(cy - (cy - prev.y) * ratio),
+            scale: nextScale,
+          }
+          latestStateRef.current.view = next
+          return next
+        })
+        scheduleSaveGraphState()
+      }, [scheduleSaveGraphState])
+
+      const totalWorkspaceThreads = useMemo(() => {
+        let sum = 0
+        for (const list of threadsByRoot.values()) sum += list.length
+        return sum
+      }, [threadsByRoot])
+
+      /* Hover Q&A tooltip portal */
+      const tipNode = (hoveredThread && typeof document !== 'undefined' && typeof ReactDOM?.createPortal === 'function')
+        ? (() => {
+            const thr = hoveredThread.thread
+            const pal = resolveThreadPalette(thr)
+            const count = threadsSnap.subtreeCountById.get(thr.id) || 1
+            const ex = summaries.threads[thr.threadSessionId]
+            const hasQ = Boolean(ex && ex.firstQuestion)
+            const hasA = Boolean(ex && ex.firstAnswer)
+            const loading = ex === undefined
+            return ReactDOM.createPortal(
+              h('div', {
+                className: 'dsh-thr-gtip',
+                role: 'tooltip',
+                style: {
+                  left: `${hoveredThread.left}px`,
+                  top: `${hoveredThread.top}px`,
+                  '--tip-color': pal.bright,
+                },
+              },
+                h('div', { className: 'dsh-thr-gtip-head' },
+                  h('span', { className: 'dsh-thr-rail-tip-label' }, thr.label),
+                  h('span', { className: 'dsh-thr-rail-tip-count' }, t('rail.tipCount', { n: count })),
+                ),
+                loading
+                  ? h('div', { className: 'dsh-thr-gtip-muted' }, t('graph.tipLoading'))
+                  : (hasQ || hasA)
+                    ? h(React.Fragment, null,
+                        hasQ
+                          ? h('div', { className: 'dsh-thr-gtip-sec' },
+                              h('span', { className: 'dsh-thr-gtip-k' }, t('graph.tipQ')),
+                              h('span', { className: 'dsh-thr-gtip-v' }, ex.firstQuestion),
+                            )
+                          : null,
+                        hasA
+                          ? h('div', { className: 'dsh-thr-gtip-sec' },
+                              h('span', { className: 'dsh-thr-gtip-k' }, t('graph.tipA')),
+                              h('span', { className: 'dsh-thr-gtip-v' }, ex.firstAnswer),
+                            )
+                          : null,
+                      )
+                    : h(React.Fragment, null,
+                        h('div', { className: 'dsh-thr-gtip-muted' }, t('graph.tipEmpty')),
+                        thr.anchorSnippet
+                          ? h('div', { className: 'dsh-thr-gtip-sec' },
+                              h('span', { className: 'dsh-thr-gtip-k' }, t('graph.tipAnchor')),
+                              h('span', { className: 'dsh-thr-gtip-v' }, thr.anchorSnippet),
+                            )
+                          : null,
+                      ),
+              ),
+              document.body,
+            )
+          })()
+        : null
+
+      return h('div', {
+        ref: rootRef,
+        className: 'dsh-thr-graph-root',
+        'data-conversation-composer-overlay': '',
+        'data-dsh-thread-graph-root': 'true',
+        'data-panning': panning ? 'true' : undefined,
+        onPointerDown: handleCanvasPointerDown,
+        onWheel: handleWheel,
+      },
+        h('div', { className: 'dsh-thr-graph-toolbar', 'data-graph-interactive': 'true' },
+          h('span', { className: 'dsh-thr-graph-stat' }, t('graph.stats', { m: mains.length, n: totalWorkspaceThreads })),
+          threadedMainIds.length > 0
+            ? h('button', {
+                type: 'button',
+                className: 'dsh-thr-graph-btn',
+                onClick: handleToggleExpandAll,
+              }, allExpanded ? t('graph.collapseAll') : t('graph.expandAll'))
+            : null,
+          h('button', {
+            type: 'button',
+            className: 'dsh-thr-graph-btn',
+            onClick: () => fitToView(),
+          }, t('graph.fitView')),
+          h('button', {
+            type: 'button',
+            className: 'dsh-thr-graph-btn',
+            onClick: handleResetLayout,
+          }, t('graph.resetLayout')),
+          h('button', {
+            type: 'button',
+            className: 'dsh-thr-graph-btn dsh-thr-graph-btn-icon',
+            title: t('graph.zoomOut'),
+            'aria-label': t('graph.zoomOut'),
+            onClick: () => handleStepZoom(0.84),
+          }, '−'),
+          h('span', { className: 'dsh-thr-graph-zoom-val' }, `${Math.round(view.scale * 100)}%`),
+          h('button', {
+            type: 'button',
+            className: 'dsh-thr-graph-btn dsh-thr-graph-btn-icon',
+            title: t('graph.zoomIn'),
+            'aria-label': t('graph.zoomIn'),
+            onClick: () => handleStepZoom(1.18),
+          }, '+'),
+        ),
+        mains.length === 0
+          ? h('div', { className: 'dsh-thr-graph-empty' }, t('graph.emptyWorkspace'))
+          : h('div', {
+              className: 'dsh-thr-graph-stage',
+              style: { transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` },
+            },
+              h('svg', { className: 'dsh-thr-graph-edges', 'aria-hidden': 'true' },
+                edges.map((edge) => {
+                  const p1 = positions[edge.fromKey]
+                  const p2 = positions[edge.toKey]
+                  if (!p1 || !p2) return null
+                  const mx = (p1.x + p2.x) / 2
+                  const my = (p1.y + p2.y) / 2
+                  const dx = p2.x - p1.x
+                  const dy = p2.y - p1.y
+                  const cx = mx - dy * 0.12
+                  const cy = my + dx * 0.12
+                  const isHi = highlightedKeys ? (highlightedKeys.has(edge.fromKey) && highlightedKeys.has(edge.toKey)) : false
+                  const isDim = highlightedKeys ? !isHi : false
+                  return h('path', {
+                    key: edge.id,
+                    className: 'dsh-thr-graph-edge',
+                    d: `M ${p1.x} ${p1.y} Q ${cx} ${cy} ${p2.x} ${p2.y}`,
+                    stroke: edge.color,
+                    'data-highlighted': isHi ? 'true' : undefined,
+                    'data-dimmed': isDim ? 'true' : undefined,
+                  })
+                }),
+              ),
+              mains.map((main) => {
+                const key = `main:${main.id}`
+                const pt = positions[key]
+                if (!pt) return null
+                const rootThreads = threadsByRoot.get(main.id) || []
+                const count = rootThreads.length
+                const expanded = expandedRoots.has(main.id) && count > 0
+                const sum = summaries.mains[main.id]
+                const intro = sum?.firstPrompt || sum?.firstReply || t('graph.noIntro')
+                const isHi = highlightedKeys ? highlightedKeys.has(key) : false
+                const isDim = highlightedKeys ? !isHi : false
+                const hiAccent = isHi && hoveredThread ? resolveThreadPalette(hoveredThread.thread).bright : undefined
+                const followerKeys = expanded ? rootThreads.map(thr => `thread:${thr.id}`) : []
+                return h('div', {
+                  key,
+                  className: 'dsh-thr-gcard',
+                  'data-graph-interactive': 'true',
+                  'data-current': main.isCurrent ? 'true' : undefined,
+                  'data-highlighted': isHi ? 'true' : undefined,
+                  'data-dimmed': isDim ? 'true' : undefined,
+                  title: t('graph.cardToggleHint'),
+                  style: {
+                    left: `${pt.x}px`,
+                    top: `${pt.y}px`,
+                    ...(hiAccent ? { '--dsh-thr-gcard-accent': hiAccent } : {}),
+                  },
+                  onPointerDown: e => startNodeDrag(key, followerKeys, () => { if (count > 0) handleToggleMainCard(main.id) }, e),
+                },
+                  h('div', { className: 'dsh-thr-gcard-head' },
+                    h('span', { className: 'dsh-thr-gcard-title', title: main.title }, main.title),
+                    main.isCurrent ? h('span', { className: 'dsh-thr-gcard-cur' }, t('graph.current')) : null,
+                    h('button', {
+                      type: 'button',
+                      className: 'dsh-thr-gcard-open',
+                      title: t('graph.openMain'),
+                      'aria-label': t('graph.openMain'),
+                      onPointerDown: e => e.stopPropagation(),
+                      onClick: (e) => {
+                        e.stopPropagation()
+                        onOpenMainSession(main.id)
+                      },
+                    }, '↗'),
+                  ),
+                  h('div', { className: 'dsh-thr-gcard-intro' }, intro),
+                  h('div', { className: 'dsh-thr-gcard-foot' },
+                    h('span', { className: 'dsh-thr-gcard-pill', 'data-has': count > 0 ? 'true' : undefined },
+                      count > 0 ? `${expanded ? '▾' : '▸'} ${t('graph.threadCount', { n: count })}` : t('graph.noThreads'),
+                    ),
+                  ),
+                )
+              }),
+              visibleThreads.map((thr) => {
+                const key = `thread:${thr.id}`
+                const pt = positions[key]
+                if (!pt) return null
+                const pal = resolveThreadPalette(thr)
+                const subCount = threadsSnap.subtreeCountById.get(thr.id) || 1
+                const isHi = highlightedKeys ? highlightedKeys.has(key) : false
+                const isDim = highlightedKeys ? !isHi : false
+                const handleHoverEnter = (e) => {
+                  const rect = e.currentTarget.getBoundingClientRect()
+                  const vw = typeof window !== 'undefined' ? window.innerWidth : 1200
+                  const vh = typeof window !== 'undefined' ? window.innerHeight : 800
+                  const left = Math.max(168, Math.min(rect.left + rect.width / 2, vw - 168))
+                  const placeAbove = rect.bottom + 185 > vh
+                  const top = placeAbove ? Math.max(12, rect.top - 168) : rect.bottom + 10
+                  setHoveredThread({ thread: thr, left: Math.round(left), top: Math.round(top) })
+                }
+                return h('div', {
+                  key,
+                  className: 'dsh-thr-gdot-wrap',
+                  'data-graph-interactive': 'true',
+                  'data-highlighted': isHi ? 'true' : undefined,
+                  'data-dimmed': isDim ? 'true' : undefined,
+                  style: { left: `${pt.x}px`, top: `${pt.y}px`, '--dot-color': pal.bright },
+                  onMouseEnter: handleHoverEnter,
+                  onMouseLeave: () => setHoveredThread(prev => (prev?.thread?.id === thr.id ? null : prev)),
+                  onPointerDown: e => startNodeDrag(key, [], () => {
+                    setHoveredThread(null)
+                    onJumpFromGraph(thr)
+                  }, e),
+                },
+                  h('div', {
+                    className: 'dsh-thr-gdot',
+                    'data-nested': thr.depth > 1 ? 'true' : undefined,
+                    role: 'button',
+                    tabIndex: 0,
+                    'aria-label': `${thr.label} (${subCount})`,
+                  }, String(subCount)),
+                  h('span', { className: 'dsh-thr-gdot-label' }, thr.label),
+                )
+              }),
+            ),
+        h('div', { className: 'dsh-thr-graph-hint' }, t('graph.dragHint')),
+        tipNode,
+      )
+    })
+
     function findMainPanelContainer() {
       if (typeof document === 'undefined') return null
       const mainSlot = document.querySelector('[data-slot="main"]')
@@ -2645,7 +3593,14 @@ window.__ModuleLoader__.load({
         const isMainContainer = !containerPanelId
 
         const sessions = ctx.get('sessions')
-        const binding = typeof sessions?.binding === 'function' ? sessions.binding(parentSessionId) : null
+        let binding = null
+        const openDeadline = Date.now() + 4000
+        while (!isCancelled() && Date.now() < openDeadline) {
+          binding = typeof sessions?.binding === 'function' ? sessions.binding(parentSessionId) : null
+          if (binding?.session?.getSnapshot?.()?.openState === 'open') break
+          await sleep(40)
+        }
+        if (isCancelled()) return
 
         // If jumping inside the main conversation and the reply is on an older history page, load it first.
         if (isMainContainer && binding?.session && !findAnchorMarkerInDom(parentSessionId, anchorMessageId, null, targetThread.anchorTurn)) {
@@ -2699,6 +3654,32 @@ window.__ModuleLoader__.load({
           alignTo: 'bottom',
           extraHighlightEls: replyEl !== tailRow ? [replyEl] : [],
         })
+      }
+
+      /* Graph tab dot click: switch to root main session Chat tab and open full lineage chain left-to-right: Main | Parent... | TargetThread */
+      const handleJumpFromGraph = async (targetThread) => {
+        if (!targetThread) return
+        const snap = threadsStore.getSnapshot()
+        const chain = getLineage(snap, targetThread.id)
+        const orderedIds = chain.length > 0 ? chain.map(n => n.id) : [targetThread.id]
+        const parentThread = targetThread.parentThreadId ? snap.byId.get(targetThread.parentThreadId) : null
+        const currentMain = ctx.get('uiSession')?.adapter?.current?.getSnapshot?.()?.key
+        if (currentMain !== targetThread.rootSessionId) {
+          ctx.get('uiWorkspace')?.openSession?.(targetThread.rootSessionId)
+          await sleep(60)
+        }
+        switchMainToChatTab()
+        await nextAnimationFrame()
+        openPanelsStore.openChain(targetThread.rootSessionId, orderedIds)
+        await sleep(80)
+        // Vertically align immediate parent (Main or Parent Thread) to the anchor AI reply without pulling horizontal focus away from targetThread.
+        void handleJumpToReplyInPlace(targetThread, parentThread ? parentThread.id : null)
+      }
+
+      const handleOpenMainSession = (mainSessionId) => {
+        if (!mainSessionId) return
+        ctx.get('uiWorkspace')?.openSession?.(mainSessionId)
+        setTimeout(() => { switchMainToChatTab() }, 30)
       }
 
       const handleChangeColor = (targetThread, hexOrNull) => {
@@ -2800,6 +3781,23 @@ window.__ModuleLoader__.load({
           openPanelsStore.open(targetThread.rootSessionId, targetThread.id)
         }
 
+        /* 3. Register Obsidian-style Graph tab between Chat (order 0) and Trajectory (order 10) */
+        const boundTabLabel = () => t('graph.tabLabel')
+        ctx.slots.inject('conversation.view', () => ctx.slots.register({
+          name: 'conversation.view',
+          id: GRAPH_VIEW_ID,
+          order: 5,
+          locale: NS,
+          label: boundTabLabel,
+          inject: (sessionId) => ({
+            sessionId,
+            threadsStore,
+            storage,
+            onJumpFromGraph: handleJumpFromGraph,
+            onOpenMainSession: handleOpenMainSession,
+          }),
+        }, ThreadGraphView))
+
         ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
           name: 'conversation.session.header.actions',
           id: 'chat-threads-header-indicator',
@@ -2829,6 +3827,10 @@ window.__ModuleLoader__.load({
         getDirectThreadsForSession,
         paginateThreadDots,
         mergeDiscoveredThreads,
+        selectWorkspaceMainSessions,
+        computeInitialGraphLayout,
+        readGraphWorkspaceState,
+        writeGraphWorkspaceState,
         STORAGE_KEY,
         OPEN_PANELS_KEY,
         makeAnchorKey,

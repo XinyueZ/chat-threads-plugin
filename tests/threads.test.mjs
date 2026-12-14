@@ -11,6 +11,9 @@ import {
   handleAnchorRequest,
   extractInheritedAnchor,
   handleDiscoverRequest,
+  extractMainSummary,
+  extractThreadFirstExchange,
+  handleGraphSummariesRequest,
 } from '../index.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -300,6 +303,11 @@ test('openPanelsStore: Option B independent columns appended right and closed in
   assert.deepEqual(panels.getSnapshot().byRoot['main-1'], ['thr-T1-1', 'thr-T2'])
   assert.equal(panels.getSnapshot().focusSignal.seq, prevSeq + 1)
   assert.equal(panels.getSnapshot().focusSignal.threadId, 'thr-T2')
+
+  // openChain sets exact left-to-right lineage order (Main | Parent... | Target) and focuses Target
+  panels.openChain('main-1', ['thr-T1', 'thr-T1-1', 'thr-T1-1-1'])
+  assert.deepEqual(panels.getSnapshot().byRoot['main-1'], ['thr-T1', 'thr-T1-1', 'thr-T1-1-1'])
+  assert.equal(panels.getSnapshot().focusSignal.threadId, 'thr-T1-1-1')
 })
 
 test('host findAnchorBoundary: aligns completed turn/end and cuts cleanly mid-turn', () => {
@@ -484,6 +492,128 @@ test('host handleDiscoverRequest & client mergeDiscoveredThreads: recovers neste
   assert.equal(store.getSubtreeCount('main-1', 'm-A'), 2)
   assert.equal(store.getSubtreeCount('side-rich', 'm-B'), 1)
   assert.equal(store.getByAnchor('main-1', 'm-D'), undefined)
+})
+
+test('graph helpers: workspace filtering excludes archived/side/subagent and keeps 0-thread mains; radial layout expands & collapses cleanly', () => {
+  const { createThreadsStore, selectWorkspaceMainSessions, computeInitialGraphLayout } = loadClientInternals()
+  const workspacesSnap = {
+    archivedSessionIds: ['main-archived'],
+    items: [
+      { workspaceId: 'ws-1', sessionIds: ['main-cur', 'main-other', 'main-archived', 'side-1', 'sub-1', 'main-blank'] },
+      { workspaceId: 'ws-2', sessionIds: ['other-ws-main'] },
+    ],
+  }
+  const sessionsSnap = {
+    byId: {
+      'main-cur': { id: 'main-cur', displayTitle: 'Current Main', updatedAt: 100 },
+      'main-other': { id: 'main-other', displayTitle: 'Other Main (0 threads)', updatedAt: 200 },
+      'main-archived': { id: 'main-archived', displayTitle: 'Archived Main', updatedAt: 300 },
+      'side-1': { id: 'side-1', origin: 'side', displayTitle: 'Side Thread', updatedAt: 400 },
+      'sub-1': { id: 'sub-1', origin: 'subagent', displayTitle: 'Subagent', updatedAt: 500 },
+      'main-blank': { id: 'main-blank', displayTitle: 'Blank', blank: true, updatedAt: 600 },
+      'other-ws-main': { id: 'other-ws-main', displayTitle: 'Outside WS', updatedAt: 700 },
+    },
+  }
+
+  const mains = selectWorkspaceMainSessions(workspacesSnap, sessionsSnap, 'main-cur')
+  assert.deepEqual(mains.map(m => m.id), ['main-cur', 'main-other'])
+  assert.equal(mains[0].isCurrent, true)
+  assert.equal(mains[1].isCurrent, false)
+
+  const store = createThreadsStore(createMemoryStorage())
+  store.add({
+    id: 'thr-1', rootSessionId: 'main-cur', parentSessionId: 'main-cur', parentThreadId: null,
+    anchorMessageId: 'm1', anchorSeq: 10, threadSessionId: 'side-1', label: 'T1', colorIndex: 0, depth: 1, createdAt: 10,
+  })
+  store.add({
+    id: 'thr-1-1', rootSessionId: 'main-cur', parentSessionId: 'side-1', parentThreadId: 'thr-1',
+    anchorMessageId: 'm2', anchorSeq: 20, threadSessionId: 'side-2', label: 'T1.1', colorIndex: 1, depth: 2, createdAt: 20,
+  })
+
+  const expandedPos = computeInitialGraphLayout(mains, store.getSnapshot(), new Set(['main-cur']))
+  assert.ok(expandedPos['main:main-cur'])
+  assert.ok(expandedPos['main:main-other'])
+  assert.ok(expandedPos['thread:thr-1'])
+  assert.ok(expandedPos['thread:thr-1-1'])
+
+  const collapsedPos = computeInitialGraphLayout(mains, store.getSnapshot(), new Set())
+  assert.ok(collapsedPos['main:main-cur'])
+  assert.equal(collapsedPos['thread:thr-1'], undefined)
+  assert.equal(collapsedPos['thread:thr-1-1'], undefined)
+})
+
+test('graph state persistence: saves and restores per-workspace node positions, zoom/pan view, and collapsed roots', () => {
+  const { readGraphWorkspaceState, writeGraphWorkspaceState } = loadClientInternals()
+  const storage = createMemoryStorage()
+
+  const empty = readGraphWorkspaceState(storage, 'ws-1')
+  assert.deepEqual(empty.positions, {})
+  assert.equal(empty.view, null)
+  assert.deepEqual(empty.collapsedRoots, [])
+
+  writeGraphWorkspaceState(storage, 'ws-1', {
+    positions: { 'main:m1': { x: 120.4, y: -45.6 }, 'thread:t1': { x: 310, y: 80 } },
+    view: { x: 420, y: 180, scale: 1.35 },
+    collapsedRoots: ['m2'],
+  })
+  writeGraphWorkspaceState(storage, 'ws-2', {
+    positions: { 'main:m9': { x: 10, y: 20 } },
+    view: { x: 50, y: 60, scale: 0.75 },
+    collapsedRoots: [],
+  })
+
+  const ws1 = readGraphWorkspaceState(storage, 'ws-1')
+  assert.deepEqual(ws1.positions['main:m1'], { x: 120, y: -46 })
+  assert.deepEqual(ws1.positions['thread:t1'], { x: 310, y: 80 })
+  assert.deepEqual(ws1.view, { x: 420, y: 180, scale: 1.35 })
+  assert.deepEqual(ws1.collapsedRoots, ['m2'])
+
+  const ws2 = readGraphWorkspaceState(storage, 'ws-2')
+  assert.deepEqual(ws2.view, { x: 50, y: 60, scale: 0.75 })
+})
+
+test('host handleGraphSummariesRequest: extracts main intro and thread first Q/A strictly after session/end-seed', async () => {
+  let disposed = 0
+  const eventsMap = {
+    'main-1': [
+      { seq: 0, type: 'session/start', data: {} },
+      { seq: 1, type: 'user/message', data: { content: 'Build a thread graph view' } },
+      { seq: 2, type: 'assistant/message', data: { message: { id: 'm1', content: 'Sure, let us design it.' } } },
+    ],
+    'side-1': [
+      { seq: 1, type: 'user/message', data: { content: 'Old inherited prompt' } },
+      { seq: 2, type: 'assistant/message', data: { message: { id: 'm1', content: 'Old inherited answer' } } },
+      { seq: 3, type: 'session/end-seed', data: { inherited: true } },
+      { seq: 4, type: 'user/message', data: { content: 'How should drag physics work?' } },
+      { seq: 5, type: 'assistant/message', data: { message: { id: 'm2', content: 'Drag main cards with followers and dots freely.' } } },
+    ],
+    'side-empty': [
+      { seq: 1, type: 'user/message', data: { content: 'Old inherited prompt' } },
+      { seq: 2, type: 'session/end-seed', data: { inherited: true } },
+    ],
+  }
+  const mockCtx = {
+    get(k) { return this[k] },
+    sessionQuery: {
+      async observeSession(id) {
+        return { header: { id }, events: eventsMap[id], [Symbol.dispose]() { disposed += 1 } }
+      },
+    },
+  }
+
+  const res = await handleGraphSummariesRequest(mockCtx, {
+    mainSessionIds: ['main-1'],
+    threadSessionIds: ['side-1', 'side-empty'],
+  })
+  assert.equal(res.status, 200)
+  assert.equal(res.payload.ok, true)
+  assert.equal(res.payload.mains['main-1'].firstPrompt, 'Build a thread graph view')
+  assert.equal(res.payload.threads['side-1'].firstQuestion, 'How should drag physics work?')
+  assert.equal(res.payload.threads['side-1'].firstAnswer, 'Drag main cards with followers and dots freely.')
+  assert.equal(res.payload.threads['side-1'].replyCount, 1)
+  assert.equal(res.payload.threads['side-empty'].firstQuestion, '')
+  assert.equal(res.payload.threads['side-empty'].replyCount, 0)
+  assert.equal(disposed, 3)
 })
 
 test('host handleValidateRequest & handleAnchorRequest: verify parent, thread, and anchor existence', async () => {
