@@ -35,10 +35,12 @@ window.__ModuleLoader__.load({
     const STORAGE_KEY = 'dsh:chat-threads:v1'
     const OPEN_PANELS_KEY = 'dsh:chat-threads:open-panels:v1'
     const PANEL_WIDTH_KEY = 'dsh:chat-threads:panel-width:v1'
+    const DELETED_THREADS_KEY = 'dsh:chat-threads:deleted:v1'
     const STYLE_ID = 'dsh-chat-threads-styles'
     const API_FORK_PATH = '/api/chat-threads/fork'
     const API_VALIDATE_PATH = '/api/chat-threads/validate'
     const API_ANCHOR_PATH = '/api/chat-threads/anchor'
+    const API_DISCOVER_PATH = '/api/chat-threads/discover'
     const PANEL_CONV_SLOT = 'chatThreads.panel.conversation'
     const DEFAULT_PANEL_WIDTH = 440
     const MIN_PANEL_WIDTH = 280
@@ -570,6 +572,83 @@ window.__ModuleLoader__.load({
         }
       }
       return removed
+    }
+
+    function readDeletedSessionIds(storage) {
+      const raw = safeStorageGet(storage, DELETED_THREADS_KEY)
+      if (!raw) return new Set()
+      try {
+        const parsed = JSON.parse(raw)
+        if (!Array.isArray(parsed)) return new Set()
+        return new Set(parsed.filter(id => typeof id === 'string' && id.trim()))
+      } catch {
+        return new Set()
+      }
+    }
+
+    function addDeletedSessionIds(storage, sessionIds) {
+      if (!Array.isArray(sessionIds) || sessionIds.length === 0) return
+      const set = readDeletedSessionIds(storage)
+      let changed = false
+      for (const sid of sessionIds) {
+        if (typeof sid === 'string' && sid.trim() && !set.has(sid.trim())) {
+          set.add(sid.trim())
+          changed = true
+        }
+      }
+      if (changed) safeStorageSet(storage, DELETED_THREADS_KEY, JSON.stringify(Array.from(set)))
+    }
+
+    function mergeDiscoveredThreads(threadsStore, discoveredItems, deletedSessionIds = new Set()) {
+      if (!Array.isArray(discoveredItems) || discoveredItems.length === 0) return 0
+      let restored = 0
+      // Process parent-before-child so nested threads resolve parentThreadId cleanly.
+      const ordered = [...discoveredItems].sort((a, b) => {
+        const ad = typeof a.depth === 'number' ? a.depth : 1
+        const bd = typeof b.depth === 'number' ? b.depth : 1
+        if (ad !== bd) return ad - bd
+        return (a.createdAt || 0) - (b.createdAt || 0)
+      })
+      for (const item of ordered) {
+        if (!item || !item.threadSessionId || !item.parentSessionId || !item.anchorMessageId) continue
+        if (deletedSessionIds.has(item.threadSessionId)) continue
+        const snap = threadsStore.getSnapshot()
+        const existingBySession = snap.byThreadSessionId.get(item.threadSessionId)
+        if (existingBySession) {
+          if (!existingBySession.anchorText && item.anchorText) {
+            threadsStore.update(existingBySession.id, {
+              anchorText: item.anchorText,
+              anchorSnippet: cleanSnippet(item.anchorText),
+            })
+          }
+          continue
+        }
+        if (snap.byAnchor.has(makeAnchorKey(item.parentSessionId, item.anchorMessageId))) continue
+        const parentThread = snap.byThreadSessionId.get(item.parentSessionId) || null
+        // Skip nested thread whose parent was explicitly deleted or absent.
+        if ((item.depth || 1) > 1 && !parentThread) continue
+        const rootSessionId = parentThread ? parentThread.rootSessionId : (item.rootSessionId || item.parentSessionId)
+        const { label, colorIndex, depth } = computeNextLabelAndColor(snap, rootSessionId, parentThread)
+        const anchorText = typeof item.anchorText === 'string' ? item.anchorText : ''
+        const created = threadsStore.add({
+          id: generateThreadId(),
+          rootSessionId,
+          parentSessionId: item.parentSessionId,
+          parentThreadId: parentThread ? parentThread.id : null,
+          anchorMessageId: item.anchorMessageId,
+          anchorSeq: typeof item.anchorSeq === 'number' ? item.anchorSeq : null,
+          anchorTurn: typeof item.anchorTurn === 'number' ? item.anchorTurn : null,
+          anchorText,
+          anchorSnippet: cleanSnippet(anchorText),
+          threadSessionId: item.threadSessionId,
+          label,
+          colorIndex,
+          depth,
+          createdAt: typeof item.createdAt === 'number' && item.createdAt > 0 ? item.createdAt : Date.now(),
+        })
+        if (created) restored += 1
+      }
+      return restored
     }
 
     function createThreadsStore(storage) {
@@ -2330,53 +2409,67 @@ window.__ModuleLoader__.load({
         }
       }, 'chat-threads: storage sync')
 
-      /* Validate stored threads against Host on mount / reinstall ("对号入座") */
+      /* Validate stored threads & auto-discover persisted side-threads from Host on mount / reinstall ("对号入座") */
       ctx.effect(() => {
         let cancelled = false
-        const runValidation = async () => {
+        const runSync = async () => {
+          // Step 1: Validate existing localStorage threads (backfill anchorText & prune genuinely missing sessions).
           const snap = threadsStore.getSnapshot()
-          if (snap.items.length === 0) return
-          try {
-            const payload = {
-              items: snap.items.map(it => ({
-                id: it.id,
-                threadSessionId: it.threadSessionId,
-                parentSessionId: it.parentSessionId,
-                anchorMessageId: it.anchorMessageId,
-                anchorSeq: it.anchorSeq,
-              })),
-            }
-            const res = await postJson(API_VALIDATE_PATH, payload)
-            if (cancelled || !res?.results) return
-            const invalidIds = []
-            for (const [id, verdict] of Object.entries(res.results)) {
-              if (verdict && verdict.valid === false) {
-                invalidIds.push(id)
-              } else if (verdict && verdict.valid === true) {
-                const current = threadsStore.getSnapshot().byId.get(id)
-                if (current && !current.anchorText && verdict.anchorText) {
-                  threadsStore.update(id, {
-                    anchorText: verdict.anchorText,
-                    anchorSnippet: cleanSnippet(verdict.anchorText),
-                    ...(typeof verdict.anchorSeq === 'number' ? { anchorSeq: verdict.anchorSeq } : {}),
-                  })
+          if (snap.items.length > 0) {
+            try {
+              const payload = {
+                items: snap.items.map(it => ({
+                  id: it.id,
+                  threadSessionId: it.threadSessionId,
+                  parentSessionId: it.parentSessionId,
+                  anchorMessageId: it.anchorMessageId,
+                  anchorSeq: it.anchorSeq,
+                })),
+              }
+              const res = await postJson(API_VALIDATE_PATH, payload)
+              if (!cancelled && res?.results) {
+                const invalidIds = []
+                for (const [id, verdict] of Object.entries(res.results)) {
+                  if (verdict && verdict.valid === false) {
+                    invalidIds.push(id)
+                  } else if (verdict && verdict.valid === true) {
+                    const current = threadsStore.getSnapshot().byId.get(id)
+                    if (current && !current.anchorText && verdict.anchorText) {
+                      threadsStore.update(id, {
+                        anchorText: verdict.anchorText,
+                        anchorSnippet: cleanSnippet(verdict.anchorText),
+                        ...(typeof verdict.anchorSeq === 'number' ? { anchorSeq: verdict.anchorSeq } : {}),
+                      })
+                    }
+                  }
+                }
+                if (invalidIds.length > 0) {
+                  const pruned = threadsStore.pruneInvalid(invalidIds)
+                  openPanelsStore.pruneRemoved(pruned)
                 }
               }
+            } catch {
+              // Host might still be warming up; keep client records untouched.
             }
-            if (invalidIds.length > 0) {
-              const pruned = threadsStore.pruneInvalid(invalidIds)
-              openPanelsStore.pruneRemoved(pruned)
-            }
+          }
+          if (cancelled) return
+
+          // Step 2: Discover persisted origin:"side" thread sessions on Host and restore any missing from localStorage.
+          try {
+            const disc = await postJson(API_DISCOVER_PATH, {})
+            if (cancelled || !Array.isArray(disc?.items) || disc.items.length === 0) return
+            const deletedSet = readDeletedSessionIds(storage)
+            mergeDiscoveredThreads(threadsStore, disc.items, deletedSet)
           } catch {
-            // Host might still be warming up; keep client records untouched on transient errors.
+            // Non-fatal if discover endpoint is unavailable.
           }
         }
-        const timer = setTimeout(() => { void runValidation() }, 350)
+        const timer = setTimeout(() => { void runSync() }, 350)
         return () => {
           cancelled = true
           clearTimeout(timer)
         }
-      }, 'chat-threads: reinstall validation')
+      }, 'chat-threads: reinstall validation & discovery')
 
       /* Open an existing thread or fork a new side-session thread on an AI reply */
       const handleOpenOrCreate = async (sessionId, messageId, buttonEl) => {
@@ -2616,7 +2709,12 @@ window.__ModuleLoader__.load({
 
       const handleDeleteThread = (targetThread) => {
         if (!targetThread) return
+        const beforeSnap = threadsStore.getSnapshot()
         const removed = threadsStore.removeCascade(targetThread.id)
+        const removedSessionIds = removed
+          .map(id => beforeSnap.byId.get(id)?.threadSessionId)
+          .filter(Boolean)
+        addDeletedSessionIds(storage, removedSessionIds)
         openPanelsStore.pruneRemoved(removed)
       }
 
@@ -2730,6 +2828,7 @@ window.__ModuleLoader__.load({
         computeGoldenLayout,
         getDirectThreadsForSession,
         paginateThreadDots,
+        mergeDiscoveredThreads,
         STORAGE_KEY,
         OPEN_PANELS_KEY,
         makeAnchorKey,

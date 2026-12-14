@@ -17,6 +17,7 @@ export const name = 'chat-threads'
 export const API_FORK_PATH = '/api/chat-threads/fork'
 export const API_VALIDATE_PATH = '/api/chat-threads/validate'
 export const API_ANCHOR_PATH = '/api/chat-threads/anchor'
+export const API_DISCOVER_PATH = '/api/chat-threads/discover'
 
 const NO_STORE_HEADERS = { 'cache-control': 'no-store' }
 
@@ -365,6 +366,155 @@ export async function handleAnchorRequest(ctx, body) {
   }
 }
 
+export function extractInheritedAnchor(events) {
+  if (!Array.isArray(events) || events.length === 0) return null
+  let seedIdx = -1
+  for (let i = events.length - 1; i >= 0; i--) {
+    const ev = events[i]
+    if (ev?.type === 'session/end-seed' && ev.data?.inherited === true) {
+      seedIdx = i
+      break
+    }
+  }
+  if (seedIdx <= 0) return null
+  let anchorEv = null
+  for (let j = seedIdx - 1; j >= 0; j--) {
+    if (events[j]?.type === 'assistant/message' && getAssistantMessageId(events[j])) {
+      anchorEv = events[j]
+      break
+    }
+  }
+  if (!anchorEv) return null
+  const anchorMessageId = getAssistantMessageId(anchorEv)
+  const anchorSeq = typeof anchorEv.seq === 'number' ? anchorEv.seq : null
+  const anchorTurn = typeof anchorEv.data?.turn === 'number' ? anchorEv.data.turn : null
+  const anchorText = extractAssistantText(anchorEv.data?.message?.content ?? anchorEv.data?.content)
+  let newUserMessages = 0
+  for (let k = seedIdx + 1; k < events.length; k++) {
+    if (events[k]?.type === 'user/message') newUserMessages += 1
+  }
+  const newEventsAfterSeed = Math.max(0, events.length - seedIdx - 1)
+  return {
+    anchorMessageId,
+    anchorSeq,
+    anchorTurn,
+    anchorText,
+    newUserMessages,
+    newEventsAfterSeed,
+  }
+}
+
+export async function handleDiscoverRequest(ctx, body = {}) {
+  const sessionQuery = ctx.get?.('sessionQuery') ?? ctx.sessionQuery
+  if (!sessionQuery || typeof sessionQuery.listSessions !== 'function') {
+    return { status: 503, payload: { ok: false, code: 'service-unavailable', message: 'sessionQuery.listSessions unavailable.' } }
+  }
+
+  const filterRootId = typeof body?.rootSessionId === 'string' && body.rootSessionId.trim()
+    ? body.rootSessionId.trim()
+    : null
+
+  let records
+  try {
+    records = await sessionQuery.listSessions()
+  } catch (error) {
+    return {
+      status: 500,
+      payload: { ok: false, code: 'list-failed', message: error instanceof Error ? error.message : String(error) },
+    }
+  }
+
+  const headerById = new Map()
+  const sideRecords = []
+  const childCountByParent = new Map()
+  for (const rec of records || []) {
+    const hdr = rec?.header
+    if (!hdr?.id) continue
+    headerById.set(hdr.id, hdr)
+    if (hdr.origin === 'side' && typeof hdr.parentSession === 'string' && hdr.parentSession) {
+      sideRecords.push(hdr)
+      childCountByParent.set(hdr.parentSession, (childCountByParent.get(hdr.parentSession) || 0) + 1)
+    }
+  }
+
+  const resolveLineageMeta = (hdr) => {
+    const seen = new Set([hdr.id])
+    let cursor = hdr.parentSession
+    let depth = 0
+    let rootId = null
+    while (cursor && !seen.has(cursor)) {
+      seen.add(cursor)
+      const parentHdr = headerById.get(cursor)
+      if (!parentHdr) return null
+      depth += 1
+      if (parentHdr.origin !== 'side' || !parentHdr.parentSession) {
+        rootId = parentHdr.id
+        break
+      }
+      cursor = parentHdr.parentSession
+    }
+    return rootId ? { rootSessionId: rootId, depth } : null
+  }
+
+  const rawDiscovered = []
+  for (const hdr of sideRecords) {
+    const lineageMeta = resolveLineageMeta(hdr)
+    if (!lineageMeta) continue
+    if (filterRootId && lineageMeta.rootSessionId !== filterRootId) continue
+    let obs
+    try {
+      obs = await sessionQuery.observeSession(hdr.id)
+      const anchor = extractInheritedAnchor(obs.events)
+      if (!anchor || !anchor.anchorMessageId) continue
+      rawDiscovered.push({
+        threadSessionId: hdr.id,
+        parentSessionId: hdr.parentSession,
+        rootSessionId: lineageMeta.rootSessionId,
+        depth: lineageMeta.depth,
+        anchorMessageId: anchor.anchorMessageId,
+        anchorSeq: anchor.anchorSeq,
+        anchorTurn: anchor.anchorTurn,
+        anchorText: anchor.anchorText,
+        createdAt: typeof hdr.createdAt === 'number' && Number.isFinite(hdr.createdAt) ? hdr.createdAt : 0,
+        hasChildren: (childCountByParent.get(hdr.id) || 0) > 0,
+        newUserMessages: anchor.newUserMessages,
+        newEventsAfterSeed: anchor.newEventsAfterSeed,
+      })
+    } catch {
+      // Skip unreadable/corrupt sessions gracefully.
+    } finally {
+      disposeObservation(obs)
+    }
+  }
+
+  // Deduplicate same (parentSessionId, anchorMessageId): prefer session with children, then more new messages, then newer.
+  const byAnchor = new Map()
+  const rankBetter = (candidate, current) => {
+    if (candidate.hasChildren !== current.hasChildren) return candidate.hasChildren
+    if (candidate.newUserMessages !== current.newUserMessages) return candidate.newUserMessages > current.newUserMessages
+    if (candidate.newEventsAfterSeed !== current.newEventsAfterSeed) return candidate.newEventsAfterSeed > current.newEventsAfterSeed
+    return candidate.createdAt > current.createdAt
+  }
+  for (const item of rawDiscovered) {
+    const key = `${item.parentSessionId}::${item.anchorMessageId}`
+    const prev = byAnchor.get(key)
+    if (!prev || rankBetter(item, prev)) {
+      byAnchor.set(key, item)
+    }
+  }
+
+  // Sort parent-before-child (depth ascending, then createdAt ascending).
+  const items = Array.from(byAnchor.values())
+    .sort((a, b) => {
+      if (a.depth !== b.depth) return a.depth - b.depth
+      if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt
+      return a.threadSessionId.localeCompare(b.threadSessionId)
+    })
+    .map(({ hasChildren: _h, newUserMessages: _u, newEventsAfterSeed: _e, ...clean }) => clean)
+
+  return { status: 200, payload: { ok: true, items } }
+}
+
 async function readJsonBody(request) {
   try {
     return await request.json()
@@ -419,5 +569,16 @@ export function apply(ctx) {
         return Response.json(payload, { status, headers: NO_STORE_HEADERS })
       },
     }), 'chat-threads: anchor route')
+
+    scope.effect(() => connection.fetch.register({
+      path: API_DISCOVER_PATH,
+      methods: ['POST', 'GET'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        const body = request.method === 'POST' ? (await readJsonBody(request) || {}) : {}
+        const { status, payload } = await handleDiscoverRequest(scope, body)
+        return Response.json(payload, { status, headers: NO_STORE_HEADERS })
+      },
+    }), 'chat-threads: discover route')
   })
 }

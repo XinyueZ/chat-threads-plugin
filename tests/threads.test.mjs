@@ -9,6 +9,8 @@ import {
   handleForkRequest,
   handleValidateRequest,
   handleAnchorRequest,
+  extractInheritedAnchor,
+  handleDiscoverRequest,
 } from '../index.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -427,6 +429,61 @@ test('host handleForkRequest: forks both main AND nested side sessions, refuses 
 
   // All 3 observations disposed cleanly
   assert.equal(disposedCount, 3)
+})
+
+test('host handleDiscoverRequest & client mergeDiscoveredThreads: recovers nested tree, prefers richer duplicate, respects tombstones', async () => {
+  let disposed = 0
+  const records = [
+    { header: { id: 'main-1', createdAt: 100 } },
+    { header: { id: 'side-empty-dup', origin: 'side', parentSession: 'main-1', createdAt: 200 } },
+    { header: { id: 'side-rich', origin: 'side', parentSession: 'main-1', createdAt: 210 } },
+    { header: { id: 'side-nested', origin: 'side', parentSession: 'side-rich', createdAt: 300 } },
+    { header: { id: 'side-deleted', origin: 'side', parentSession: 'main-1', createdAt: 250 } },
+  ]
+  const eventsById = {
+    'side-empty-dup': [
+      { seq: 5, type: 'assistant/message', data: { turn: 2, message: { id: 'm-A', content: 'Answer A' } } },
+      { seq: 6, type: 'session/end-seed', data: { inherited: true } },
+    ],
+    'side-rich': [
+      { seq: 5, type: 'assistant/message', data: { turn: 2, message: { id: 'm-A', content: 'Answer A' } } },
+      { seq: 6, type: 'session/end-seed', data: { inherited: true } },
+      { seq: 7, type: 'user/message', data: { content: 'follow up' } },
+      { seq: 8, type: 'assistant/message', data: { turn: 3, message: { id: 'm-B', content: 'Answer B' } } },
+    ],
+    'side-nested': [
+      { seq: 8, type: 'assistant/message', data: { turn: 3, message: { id: 'm-B', content: 'Answer B' } } },
+      { seq: 9, type: 'session/end-seed', data: { inherited: true } },
+      { seq: 10, type: 'user/message', data: { content: 'deep dive' } },
+    ],
+    'side-deleted': [
+      { seq: 12, type: 'assistant/message', data: { turn: 4, message: { id: 'm-D', content: 'Answer D' } } },
+      { seq: 13, type: 'session/end-seed', data: { inherited: true } },
+    ],
+  }
+  const mockCtx = {
+    get(k) { return this[k] },
+    sessionQuery: {
+      async listSessions() { return records },
+      async observeSession(id) {
+        return { header: records.find(r => r.header.id === id).header, events: eventsById[id], [Symbol.dispose]() { disposed += 1 } }
+      },
+    },
+  }
+
+  const res = await handleDiscoverRequest(mockCtx, {})
+  assert.equal(res.status, 200)
+  assert.equal(res.payload.ok, true)
+  assert.equal(disposed, 4)
+  assert.deepEqual(res.payload.items.map(x => x.threadSessionId), ['side-rich', 'side-deleted', 'side-nested'])
+
+  const { createThreadsStore, mergeDiscoveredThreads } = loadClientInternals()
+  const store = createThreadsStore(createMemoryStorage())
+  const count = mergeDiscoveredThreads(store, res.payload.items, new Set(['side-deleted']))
+  assert.equal(count, 2)
+  assert.equal(store.getSubtreeCount('main-1', 'm-A'), 2)
+  assert.equal(store.getSubtreeCount('side-rich', 'm-B'), 1)
+  assert.equal(store.getByAnchor('main-1', 'm-D'), undefined)
 })
 
 test('host handleValidateRequest & handleAnchorRequest: verify parent, thread, and anchor existence', async () => {
