@@ -36,7 +36,9 @@ Every finalized AI reply — both in the main conversation stream and inside any
 
   ![Floating vertical thread dots pill on the right edge](docs/thread-dots-rail.png)
 
-- **Obsidian-style Workspace Graph Tab (`Graph` / `图谱`)**: Registered in `conversation.view` (`order: 5`, directly between **Chat** and **Trajectory**). Displays all active (non-archived) main conversations in the current Workspace as draggable rounded-rectangle cards (title + brief intro), with all threaded conversations expanded by default into colored thread dots (matching each thread's exact color and subtree count) connected by curved lineage edges. Includes **Expand all / Collapse all**, **Fit view**, **Reset layout**, pan & wheel zoom, free node dragging (all node positions, zoom/pan camera, and collapse states persist per Workspace in `localStorage`), hover previews showing each thread's **first question + opening AI reply**, and clicking any dot to switch to that conversation's Chat tab and open the full ordered lineage chain left-to-right (**`Main | Parent Thread | … | Clicked Thread`**) while aligning the immediate parent to the anchor AI reply.
+- **Obsidian-style Graph Tab (`Graph` / `图谱`)**: Sits between **Chat** and **Trajectory** (`order: 5`). Visualizes all active conversations in the current workspace as draggable cards linked to color-coded thread dots (with persistent drag/pan/zoom state and **Expand/Collapse all**). Hover any dot for its first Q&A; click to open the full lineage chain (`Main | Parent | … | Thread`):
+
+  ![Obsidian-style Graph tab showing main conversation card, glowing thread lineage, and Q&A hover preview](docs/thread-graph-tab.png)
 - **Main-view thread highlighting & one-click dock**: When jumping directly into a thread in the main view (for example from a bookmark in Favorites), the header highlights the thread breadcrumb in its matching bright color and offers a **Dock right** button to return to the main stream while opening the thread in the right dock.
 
 ### 3. Context & Isolation Model
@@ -86,7 +88,9 @@ npm test
 
   ![右侧垂直居中悬浮的彩色圆点胶囊导航](docs/thread-dots-rail.png)
 
-- **Obsidian 风格关系图谱标签页（`图谱` / `Graph`）**：位于「对话」右侧、「轨迹」左侧（`conversation.view`, `order: 5`）。以交互式画布展示当前工作区内全部活跃（非归档）主对话（圆角长方块卡片，含标题与简介，包含暂无 Thread 的对话），默认展开所有带 Thread 的主对话及其多层嵌套 Thread 彩色圆点（颜色与计数和列表完全一致）。支持自由拖动任意节点、平移缩放画布、点击主对话卡片单独收起/展开以及右上角**「全展开 / 全收起」**、**「适应画布」**与**「重置排布」**按钮（节点坐标、画布平移/缩放及收起状态均按 Workspace 持久化至 `localStorage`）；鼠标悬停圆点弹出该 Thread 的**首个问题 + AI 回答摘要**，点击圆点直接切回对应主对话的「对话」Tab 并按完整血缘链从左到右依次展开 **`主对话 | 父 Thread | … | 被点击的 Thread`**（同时将直接父对话垂直定位高亮到锚点回答）。
+- **Obsidian 风格关系图谱（`图谱` / `Graph` Tab）**：位于「对话」与「轨迹」之间，以可拖拽、可缩放且自动记忆布局的画布展示当前工作区全部活跃主对话及嵌套 Thread 彩色圆点（支持一键全展开/全收起）。悬停圆点预览首个问答，点击即按完整血缘顺序打开 **`主对话 | 父 Thread | … | 目标 Thread`**：
+
+  ![Obsidian 风格图谱 Tab：主对话卡片、高亮血缘链路与圆点首个问答悬浮预览](docs/thread-graph-tab.png)
 - **主视图跳转高亮与一键「右侧展开」**：当从收藏夹等入口直接跳转到某个 Thread 并覆盖显示在主视图时，顶部 Header 面包屑会以该 Thread 同款鲜亮主题色高亮显示，并附带一键「右侧展开」按钮，可立即切回主对话流同时将该 Thread 停靠到右侧面板。
 
 ### 3. 上下文继承与隔离机制
