@@ -149,6 +149,7 @@ window.__ModuleLoader__.load({
         'graph.collapseAll': '全收起',
         'graph.fitView': '适应画布',
         'graph.resetLayout': '重置排布',
+        'graph.refresh': '刷新图谱数据',
         'graph.zoomIn': '放大',
         'graph.zoomOut': '缩小',
         'graph.stats': '{m} 个主对话 · {n} 个 Thread',
@@ -205,6 +206,7 @@ window.__ModuleLoader__.load({
         'graph.collapseAll': 'Collapse all',
         'graph.fitView': 'Fit view',
         'graph.resetLayout': 'Reset layout',
+        'graph.refresh': 'Refresh graph',
         'graph.zoomIn': 'Zoom in',
         'graph.zoomOut': 'Zoom out',
         'graph.stats': '{m} chats · {n} threads',
@@ -2303,8 +2305,11 @@ window.__ModuleLoader__.load({
 
     /* Inner per-workspace canvas; remounts cleanly via key={workspaceKey} on workspace switches */
     const ThreadGraphCanvas = memo(function ThreadGraphCanvas({
+      ctx,
+      sessionId,
       workspaceKey,
       mains,
+      threadsStore,
       threadsSnap,
       threadsByRoot,
       threadedMainIds,
@@ -2324,41 +2329,111 @@ window.__ModuleLoader__.load({
         return set
       }, [threadedMainIds, collapsedRoots])
 
-      /* Fetch main conversation intros & thread first Q/A summaries from Host */
+      /* Single linear onResume refresh: discover side threads + fetch fresh main/thread summaries (never self-cancels) */
+      const rootRef = useRef(null)
       const [summaries, setSummaries] = useState(() => ({ mains: {}, threads: {} }))
-      const fetchedMainIdsRef = useRef(new Set())
-      const fetchedThreadIdsRef = useRef(new Set())
+      const [refreshing, setRefreshing] = useState(false)
+      const fetchSeqRef = useRef(0)
+      const lastResumeAtRef = useRef(0)
+      const mountedRef = useRef(true)
+      const mainsRef = useRef(mains)
+      mainsRef.current = mains
 
       useEffect(() => {
-        const missingMains = mains.map(m => m.id).filter(id => !fetchedMainIdsRef.current.has(id))
-        const allVisibleThreadSessIds = []
-        for (const list of threadsByRoot.values()) {
-          for (const thr of list) {
-            if (!fetchedThreadIdsRef.current.has(thr.threadSessionId)) {
-              allVisibleThreadSessIds.push(thr.threadSessionId)
+        mountedRef.current = true
+        return () => { mountedRef.current = false }
+      }, [])
+
+      const handleResumeRefresh = useCallback((force = false) => {
+        const now = Date.now()
+        if (!force && now - lastResumeAtRef.current < 500) return
+        lastResumeAtRef.current = now
+        const seq = ++fetchSeqRef.current
+        setRefreshing(true)
+        void (async () => {
+          try {
+            try { threadsStore?.reloadFromStorage?.() } catch {}
+            try { void ctx?.get?.('sessions')?.refresh?.() } catch {}
+            try {
+              const disc = await postJson(API_DISCOVER_PATH, {})
+              if (!mountedRef.current || seq !== fetchSeqRef.current) return
+              if (Array.isArray(disc?.items) && disc.items.length > 0 && threadsStore) {
+                mergeDiscoveredThreads(threadsStore, disc.items, readDeletedSessionIds(storage))
+              }
+            } catch {}
+            if (!mountedRef.current || seq !== fetchSeqRef.current) return
+            const curMains = mainsRef.current
+            const curSnap = threadsStore ? threadsStore.getSnapshot() : { items: [] }
+            const mainIds = curMains.map(m => m.id)
+            const mainSet = new Set(mainIds)
+            const threadSessIds = curSnap.items
+              .filter(thr => mainSet.has(thr.rootSessionId))
+              .map(thr => thr.threadSessionId)
+            if (mainIds.length === 0 && threadSessIds.length === 0) return
+            const res = await postJson(API_GRAPH_SUMMARIES_PATH, {
+              mainSessionIds: mainIds,
+              threadSessionIds: threadSessIds,
+            })
+            if (!mountedRef.current || seq !== fetchSeqRef.current || !res) return
+            setSummaries({
+              mains: res.mains || {},
+              threads: res.threads || {},
+            })
+          } catch {
+            // Keep existing summaries intact on transient errors.
+          } finally {
+            if (mountedRef.current && seq === fetchSeqRef.current) {
+              setRefreshing(false)
             }
           }
-        }
-        if (missingMains.length === 0 && allVisibleThreadSessIds.length === 0) return
-        for (const id of missingMains) fetchedMainIdsRef.current.add(id)
-        for (const id of allVisibleThreadSessIds) fetchedThreadIdsRef.current.add(id)
+        })()
+      }, [ctx, threadsStore, storage])
 
-        let cancelled = false
-        void postJson(API_GRAPH_SUMMARIES_PATH, {
-          mainSessionIds: missingMains,
-          threadSessionIds: allVisibleThreadSessIds,
-        }).then((res) => {
-          if (cancelled || !res) return
-          setSummaries(prev => ({
-            mains: { ...prev.mains, ...(res.mains || {}) },
-            threads: { ...prev.threads, ...(res.threads || {}) },
-          }))
-        }).catch(() => {
-          for (const id of missingMains) fetchedMainIdsRef.current.delete(id)
-          for (const id of allVisibleThreadSessIds) fetchedThreadIdsRef.current.delete(id)
-        })
-        return () => { cancelled = true }
-      }, [mains, threadsByRoot])
+      const mainsSig = useMemo(() => mains.map(m => m.id).join(','), [mains])
+      const threadsSig = useMemo(() => {
+        const ids = []
+        for (const list of threadsByRoot.values()) {
+          for (const thr of list) ids.push(thr.threadSessionId)
+        }
+        return ids.join(',')
+      }, [threadsByRoot])
+
+      /* Trigger onResume refresh on mount, session switch, workspace roster change, or new/deleted threads */
+      useEffect(() => {
+        handleResumeRefresh(true)
+      }, [handleResumeRefresh, sessionId, mainsSig, threadsSig])
+
+      /* Trigger onResume refresh when browser tab/window or DOM regains visibility */
+      useEffect(() => {
+        if (typeof document === 'undefined') return
+        const onVis = () => {
+          if (document.visibilityState === 'visible') handleResumeRefresh(false)
+        }
+        const onFocus = () => {
+          if (document.visibilityState === 'visible') handleResumeRefresh(false)
+        }
+        document.addEventListener('visibilitychange', onVis)
+        if (typeof window !== 'undefined') window.addEventListener('focus', onFocus)
+        let io = null
+        let wasHidden = false
+        if (typeof IntersectionObserver === 'function' && rootRef.current) {
+          io = new IntersectionObserver((entries) => {
+            const visible = entries.some(e => e.isIntersecting && e.intersectionRect.width > 0)
+            if (!visible) {
+              wasHidden = true
+            } else if (wasHidden) {
+              wasHidden = false
+              handleResumeRefresh(false)
+            }
+          })
+          io.observe(rootRef.current)
+        }
+        return () => {
+          document.removeEventListener('visibilitychange', onVis)
+          if (typeof window !== 'undefined') window.removeEventListener('focus', onFocus)
+          io?.disconnect()
+        }
+      }, [handleResumeRefresh])
 
       /* Node positions: synchronously seed initial layout merged with saved positions on mount */
       const [positions, setPositions] = useState(() => {
@@ -2423,7 +2498,6 @@ window.__ModuleLoader__.load({
       }, [visibleThreads])
 
       /* Pan & Zoom viewport state (restored from localStorage if saved) */
-      const rootRef = useRef(null)
       const [view, setView] = useState(() => savedInit.view || { x: 320, y: 240, scale: 1 })
       const [panning, setPanning] = useState(false)
       const didInitialFitRef = useRef(Boolean(savedInit.view))
@@ -2775,6 +2849,14 @@ window.__ModuleLoader__.load({
           h('button', {
             type: 'button',
             className: 'dsh-thr-graph-btn dsh-thr-graph-btn-icon',
+            title: t('graph.refresh'),
+            'aria-label': t('graph.refresh'),
+            disabled: refreshing,
+            onClick: () => handleResumeRefresh(true),
+          }, refreshing ? h(SpinnerIcon, { size: 12 }) : '↻'),
+          h('button', {
+            type: 'button',
+            className: 'dsh-thr-graph-btn dsh-thr-graph-btn-icon',
             title: t('graph.zoomOut'),
             'aria-label': t('graph.zoomOut'),
             onClick: () => handleStepZoom(0.84),
@@ -2923,6 +3005,7 @@ window.__ModuleLoader__.load({
 
     /* Outer Obsidian-style Graph View wrapper: keys inner canvas by workspaceKey for instant refresh on workspace switch */
     const ThreadGraphView = memo(function ThreadGraphView({
+      ctx,
       sessionId,
       useWorkspaces,
       useSessions,
@@ -2976,43 +3059,26 @@ window.__ModuleLoader__.load({
         [mains, threadsByRoot],
       )
 
-      /* If the user was on the Graph tab in another Workspace and switched to a chat here, land directly on Chat first */
-      const mountedWorkspaceRef = useRef(workspaceKey)
-      const crossWorkspaceLanding = Boolean(
-        graphTracker
-        && graphTracker.lastWorkspaceKey
-        && graphTracker.lastWorkspaceKey !== workspaceKey
-        && (graphTracker.active || (Date.now() - graphTracker.lastLeftAt) < 1500),
-      )
-
+      /* Track whether Graph tab is currently visible so cross-workspace sidebar clicks can land cleanly on Chat */
       useEffect(() => {
-        if (crossWorkspaceLanding || mountedWorkspaceRef.current !== workspaceKey) {
-          if (graphTracker) {
-            graphTracker.active = false
-            graphTracker.lastWorkspaceKey = null
-            graphTracker.lastLeftAt = 0
-          }
-          forceLandOnChatTab()
-          return
-        }
         if (graphTracker) {
           graphTracker.active = true
           graphTracker.lastWorkspaceKey = workspaceKey
         }
         return () => {
-          if (graphTracker && graphTracker.lastWorkspaceKey === workspaceKey) {
+          if (graphTracker) {
             graphTracker.active = false
-            graphTracker.lastLeftAt = Date.now()
           }
         }
-      }, [workspaceKey, sessionId, crossWorkspaceLanding, graphTracker])
-
-      if (crossWorkspaceLanding) return null
+      }, [workspaceKey, graphTracker])
 
       return h(ThreadGraphCanvas, {
         key: workspaceKey,
+        ctx,
+        sessionId,
         workspaceKey,
         mains,
+        threadsStore,
         threadsSnap,
         threadsByRoot,
         threadedMainIds,
@@ -3886,6 +3952,7 @@ window.__ModuleLoader__.load({
           locale: NS,
           label: boundTabLabel,
           inject: (sessionId) => ({
+            ctx,
             sessionId,
             threadsStore,
             storage,
