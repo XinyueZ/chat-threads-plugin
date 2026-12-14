@@ -416,9 +416,15 @@ window.__ModuleLoader__.load({
       /* Inline toast notice for rare fork errors */
       `.dsh-thr-toast { position: fixed; right: 20px; bottom: 20px; z-index: 9999; max-width: 360px; padding: 10px 14px; border-radius: var(--dsw-radius-md, 10px); background: var(--dsw-alias-bg-layer-2, #1f2937); color: var(--dsw-alias-label-primary, #ffffff); border: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.16)); box-shadow: 0 8px 24px rgba(0,0,0,0.22); font-size: 13px; line-height: 1.4; pointer-events: auto; }`,
 
+      /* Rotating dotted ring indicator when a Thread AI is actively answering */
       `@keyframes dsh-thr-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`,
+      `@keyframes dsh-thr-dot-ring-orbit { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }`,
       `.dsh-thr-spinner { animation: dsh-thr-spin 800ms linear infinite; }`,
-      `@media (prefers-reduced-motion: reduce) { .dsh-thr-action, .dsh-thr-crumb-main, .dsh-thr-crumb-pill, .dsh-thr-icon-btn, .dsh-thr-resize-handle { transition: none; } .dsh-thr-spinner, .dsh-thr-panel[data-flash="true"] { animation: none; } }`,
+      `.dsh-thr-dot-ring-inline { flex: none; display: inline-block; animation: dsh-thr-spin 2200ms linear infinite; }`,
+      `.dsh-thr-dot-ring-orbit { position: absolute; left: 50%; top: 50%; pointer-events: none; animation: dsh-thr-dot-ring-orbit 2400ms linear infinite; }`,
+      `.dsh-thr-gdot-shell { position: relative; display: inline-flex; align-items: center; justify-content: center; }`,
+      `.dsh-thr-rail-dot-shell { position: relative; display: inline-flex; align-items: center; justify-content: center; }`,
+      `@media (prefers-reduced-motion: reduce) { .dsh-thr-action, .dsh-thr-crumb-main, .dsh-thr-crumb-pill, .dsh-thr-icon-btn, .dsh-thr-resize-handle { transition: none; } .dsh-thr-spinner, .dsh-thr-dot-ring-inline, .dsh-thr-dot-ring-orbit, .dsh-thr-panel[data-flash="true"] { animation: none; } }`,
     ].join('\n')
 
     function normalizeHexColor(value) {
@@ -1322,6 +1328,45 @@ window.__ModuleLoader__.load({
       }, h('path', { d: 'M8 2.25A5.75 5.75 0 1 1 2.25 8' }))
     }
 
+    /* Crisp rotating ring of evenly spaced dots around an actively-answering Thread */
+    function RotatingDotRing({ size = 44, dotCount = 10, dotRadius = 1.65, color = 'currentColor', orbit = true }) {
+      const cx = size / 2
+      const cy = size / 2
+      const r = size / 2 - dotRadius - 1
+      const dots = []
+      for (let i = 0; i < dotCount; i++) {
+        const angle = (i * 2 * Math.PI) / dotCount
+        const x = cx + Math.cos(angle) * r
+        const y = cy + Math.sin(angle) * r
+        const opacity = Number((0.28 + 0.72 * ((i + 1) / dotCount)).toFixed(2))
+        dots.push(h('circle', {
+          key: i,
+          cx: x.toFixed(2),
+          cy: y.toFixed(2),
+          r: dotRadius,
+          fill: color,
+          opacity,
+        }))
+      }
+      return h('svg', {
+        className: orbit ? 'dsh-thr-dot-ring-orbit' : 'dsh-thr-dot-ring-inline',
+        viewBox: `0 0 ${size} ${size}`,
+        width: size,
+        height: size,
+        'aria-hidden': 'true',
+      }, dots)
+    }
+
+    function isThreadOrDescendantRunning(threadsSnap, sessionsById, rootThreadId) {
+      if (!threadsSnap || !sessionsById || !rootThreadId) return false
+      const ids = collectDescendantIds(threadsSnap, [rootThreadId])
+      for (const id of ids) {
+        const thr = threadsSnap.byId.get(id)
+        if (thr && sessionsById[thr.threadSessionId]?.running === true) return true
+      }
+      return false
+    }
+
     /* Assistant message action button (in both main conversation & nested thread panels) */
     const AssistantThreadButton = memo(function AssistantThreadButton({
       messageId,
@@ -1329,6 +1374,7 @@ window.__ModuleLoader__.load({
       threadsStore,
       openPanelsStore,
       creatingStore,
+      sessionsListSource,
       onOpenOrCreate,
       t,
     }) {
@@ -1344,6 +1390,9 @@ window.__ModuleLoader__.load({
         return Array.isArray(openList) && openList.includes(thread.id)
       })
       const isCreating = useObservable(creatingStore, set => set.has(anchorKey))
+      const sessionsById = useObservable(sessionsListSource, snap => snap?.byId)
+      const threadsSnap = useObservable(threadsStore)
+      const isRunning = thread ? isThreadOrDescendantRunning(threadsSnap, sessionsById, thread.id) : false
       const btnRef = useRef(null)
 
       const handleClick = useCallback(() => {
@@ -1372,7 +1421,9 @@ window.__ModuleLoader__.load({
         style: palette ? { '--dsh-thr-accent': palette.bright } : undefined,
         onClick: handleClick,
       },
-        isCreating ? h(SpinnerIcon, { size: 14 }) : h(ThreadIcon, { size: 15 }),
+        isCreating
+          ? h(SpinnerIcon, { size: 14 })
+          : (isRunning ? h(RotatingDotRing, { size: 15, dotCount: 8, dotRadius: 1.25, color: palette ? palette.bright : 'currentColor', orbit: false }) : h(ThreadIcon, { size: 15 })),
         count > 0 ? h('span', { className: 'dsh-thr-action-count' }, String(count)) : null,
       )
     })
@@ -1571,10 +1622,12 @@ window.__ModuleLoader__.load({
       sessionId,
       containerPanelId,
       threadsStore,
+      sessionsListSource,
       onJumpToReply,
       t,
     }) {
       const threadsSnap = useObservable(threadsStore)
+      const sessionsById = useObservable(sessionsListSource, snap => snap?.byId)
       const directThreads = useMemo(
         () => getDirectThreadsForSession(threadsSnap, sessionId),
         [threadsSnap, sessionId],
@@ -1653,19 +1706,25 @@ window.__ModuleLoader__.load({
             pageInfo.items.map((thr) => {
               const pal = resolveThreadPalette(thr)
               const count = threadsSnap.subtreeCountById.get(thr.id) || 1
-              return h('button', {
-                key: thr.id,
-                type: 'button',
-                className: 'dsh-thr-rail-dot',
-                'aria-label': `${thr.label} (${count}) ${thr.anchorSnippet || ''}`.trim(),
-                'data-dsh-rail-dot-thread': thr.id,
-                style: { '--dot-color': pal.bright },
-                onMouseEnter: e => handleEnterDot(thr, count, pal.bright, e),
-                onMouseLeave: handleLeaveDot,
-                onFocus: e => handleEnterDot(thr, count, pal.bright, e),
-                onBlur: handleLeaveDot,
-                onClick: () => onJumpToReply(thr, containerPanelId),
-              }, String(count))
+              const isRunning = Boolean(sessionsById?.[thr.threadSessionId]?.running)
+              return h('span', { key: thr.id, className: 'dsh-thr-rail-dot-shell' },
+                isRunning
+                  ? h(RotatingDotRing, { size: 26, dotCount: 10, dotRadius: 1.25, color: pal.bright, orbit: true })
+                  : null,
+                h('button', {
+                  type: 'button',
+                  className: 'dsh-thr-rail-dot',
+                  'aria-label': `${thr.label} (${count}) ${thr.anchorSnippet || ''}`.trim(),
+                  'data-dsh-rail-dot-thread': thr.id,
+                  'data-running': isRunning ? 'true' : undefined,
+                  style: { '--dot-color': pal.bright },
+                  onMouseEnter: e => handleEnterDot(thr, count, pal.bright, e),
+                  onMouseLeave: handleLeaveDot,
+                  onFocus: e => handleEnterDot(thr, count, pal.bright, e),
+                  onBlur: handleLeaveDot,
+                  onClick: () => onJumpToReply(thr, containerPanelId),
+                }, String(count)),
+              )
             }),
           ),
           showPager
@@ -1878,6 +1937,8 @@ window.__ModuleLoader__.load({
       const backfilledRef = useRef(false)
 
       const palette = resolveThreadPalette(thread)
+      const sessionsListSource = ctx.get('sessions')?.list
+      const isRunning = useObservable(sessionsListSource, snap => Boolean(snap?.byId?.[thread.threadSessionId]?.running))
 
       /* Retain the forked thread SessionReference and fold inherited history */
       useEffect(() => {
@@ -2069,7 +2130,12 @@ window.__ModuleLoader__.load({
                     style: { '--pill-accent': nodePalette.bright },
                     title: isCurrent ? (node.anchorSnippet || node.label) : t('panel.focusAncestor', { label: node.label }),
                     onClick: isCurrent ? undefined : () => onFocusThread(node),
-                  }, node.label),
+                  },
+                    isCurrent && isRunning
+                      ? h(RotatingDotRing, { size: 12, dotCount: 8, dotRadius: 1.05, color: '#FFFFFF', orbit: false })
+                      : null,
+                    node.label,
+                  ),
                 )
               }),
             ),
@@ -2159,6 +2225,7 @@ window.__ModuleLoader__.load({
             sessionId: thread.threadSessionId,
             containerPanelId: thread.id,
             threadsStore,
+            sessionsListSource,
             onJumpToReply: onJumpToReplyInPlace,
             t,
           }),
@@ -2309,6 +2376,7 @@ window.__ModuleLoader__.load({
       sessionId,
       workspaceKey,
       mains,
+      sessionsById,
       threadsStore,
       threadsSnap,
       threadsByRoot,
@@ -2962,6 +3030,7 @@ window.__ModuleLoader__.load({
                 if (!pt) return null
                 const pal = resolveThreadPalette(thr)
                 const subCount = threadsSnap.subtreeCountById.get(thr.id) || 1
+                const isRunning = Boolean(sessionsById?.[thr.threadSessionId]?.running)
                 const isHi = highlightedKeys ? highlightedKeys.has(key) : false
                 const isDim = highlightedKeys ? !isHi : false
                 const handleHoverEnter = (e) => {
@@ -2987,13 +3056,19 @@ window.__ModuleLoader__.load({
                     onJumpFromGraph(thr)
                   }, e),
                 },
-                  h('div', {
-                    className: 'dsh-thr-gdot',
-                    'data-nested': thr.depth > 1 ? 'true' : undefined,
-                    role: 'button',
-                    tabIndex: 0,
-                    'aria-label': `${thr.label} (${subCount})`,
-                  }, String(subCount)),
+                  h('div', { className: 'dsh-thr-gdot-shell' },
+                    isRunning
+                      ? h(RotatingDotRing, { size: thr.depth > 1 ? 42 : 46, dotCount: 12, dotRadius: 1.75, color: pal.bright, orbit: true })
+                      : null,
+                    h('div', {
+                      className: 'dsh-thr-gdot',
+                      'data-nested': thr.depth > 1 ? 'true' : undefined,
+                      'data-running': isRunning ? 'true' : undefined,
+                      role: 'button',
+                      tabIndex: 0,
+                      'aria-label': `${thr.label} (${subCount})`,
+                    }, String(subCount)),
+                  ),
                   h('span', { className: 'dsh-thr-gdot-label' }, thr.label),
                 )
               }),
@@ -3078,6 +3153,7 @@ window.__ModuleLoader__.load({
         sessionId,
         workspaceKey,
         mains,
+        sessionsById: sessionsSnap?.byId,
         threadsStore,
         threadsSnap,
         threadsByRoot,
@@ -3399,6 +3475,7 @@ window.__ModuleLoader__.load({
               sessionId: mainSessionId,
               containerPanelId: null,
               threadsStore,
+              sessionsListSource: ctx.get('sessions')?.list,
               onJumpToReply: onJumpToReplyInPlace,
               t,
             }),
@@ -3890,6 +3967,7 @@ window.__ModuleLoader__.load({
             threadsStore,
             openPanelsStore,
             creatingStore,
+            sessionsListSource: ctx.get('sessions')?.list,
             onOpenOrCreate: handleOpenOrCreate,
           }),
         }, AssistantThreadButton))
