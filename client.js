@@ -370,9 +370,14 @@ window.__ModuleLoader__.load({
       `.dsh-thr-graph-root[data-panning="true"] { cursor: grabbing; }`,
       `.dsh-thr-graph-stage { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; }`,
       `.dsh-thr-graph-edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }`,
-      `.dsh-thr-graph-edge { fill: none; stroke-width: 2; stroke-linecap: round; opacity: 0.56; transition: opacity 140ms ease, stroke-width 140ms ease; }`,
-      `.dsh-thr-graph-edge[data-highlighted="true"] { opacity: 1; stroke-width: 3; }`,
-      `.dsh-thr-graph-edge[data-dimmed="true"] { opacity: 0.14; }`,
+      `@keyframes dsh-thr-edge-flow { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }`,
+      `.dsh-thr-graph-edge-base { fill: none; stroke-width: 1.6; stroke-linecap: round; opacity: 0.28; transition: opacity 140ms ease, stroke-width 140ms ease; }`,
+      `.dsh-thr-graph-edge-base[data-highlighted="true"] { opacity: 0.55; stroke-width: 2.2; }`,
+      `.dsh-thr-graph-edge-base[data-dimmed="true"] { opacity: 0.08; }`,
+      `.dsh-thr-graph-edge { fill: none; stroke-width: 2.1; stroke-linecap: round; stroke-dasharray: 6 18; opacity: 0.78; animation: dsh-thr-edge-flow 2600ms linear infinite; transition: opacity 140ms ease, stroke-width 140ms ease; }`,
+      `.dsh-thr-graph-edge[data-running="true"] { animation-duration: 1100ms; opacity: 0.96; stroke-width: 2.5; }`,
+      `.dsh-thr-graph-edge[data-highlighted="true"] { opacity: 1; stroke-width: 2.9; animation-duration: 1300ms; }`,
+      `.dsh-thr-graph-edge[data-dimmed="true"] { opacity: 0.12; }`,
       /* Animated dot-segment-dot (• —— •) connector for main-to-main Fork relationships */
       `@keyframes dsh-thr-fork-flow { from { stroke-dashoffset: 52; } to { stroke-dashoffset: 0; } }`,
       `.dsh-thr-graph-fork-track { fill: none; stroke: #38BDF8; stroke-width: 1.5; opacity: 0.22; }`,
@@ -453,7 +458,7 @@ window.__ModuleLoader__.load({
       `.dsh-thr-dot-ring-orbit { position: absolute; left: 50%; top: 50%; pointer-events: none; animation: dsh-thr-dot-ring-orbit 2400ms linear infinite; }`,
       `.dsh-thr-gdot-shell { position: relative; display: inline-flex; align-items: center; justify-content: center; }`,
       `.dsh-thr-rail-dot-shell { position: relative; display: inline-flex; align-items: center; justify-content: center; }`,
-      `@media (prefers-reduced-motion: reduce) { .dsh-thr-action, .dsh-thr-crumb-main, .dsh-thr-crumb-pill, .dsh-thr-icon-btn, .dsh-thr-resize-handle { transition: none; } .dsh-thr-spinner, .dsh-thr-dot-ring-inline, .dsh-thr-dot-ring-orbit, .dsh-thr-graph-fork-edge, .dsh-thr-panel[data-flash="true"] { animation: none; } }`,
+      `@media (prefers-reduced-motion: reduce) { .dsh-thr-action, .dsh-thr-crumb-main, .dsh-thr-crumb-pill, .dsh-thr-icon-btn, .dsh-thr-resize-handle { transition: none; } .dsh-thr-spinner, .dsh-thr-dot-ring-inline, .dsh-thr-dot-ring-orbit, .dsh-thr-graph-edge, .dsh-thr-graph-fork-edge, .dsh-thr-panel[data-flash="true"] { animation: none; } }`,
     ].join('\n')
 
     function normalizeHexColor(value) {
@@ -3138,7 +3143,7 @@ window.__ModuleLoader__.load({
                     h('text', { className: 'dsh-thr-graph-fork-badge', x: Math.round(midX), y: Math.round(midY - 10), textAnchor: 'middle', opacity: isDim ? 0.15 : 0.85 }, 'FORK'),
                   )
                 }),
-                edges.map((edge) => {
+                edges.map((edge, idx) => {
                   const p1 = positions[edge.fromKey]
                   const p2 = positions[edge.toKey]
                   if (!p1 || !p2) return null
@@ -3155,18 +3160,36 @@ window.__ModuleLoader__.load({
                   const isHi = isEdgeHi || (highlightedKeys ? (highlightedKeys.has(edge.fromKey) && highlightedKeys.has(edge.toKey)) : false)
                   const isDim = highlightedKeys ? !isHi : false
                   const thr = edge.thread
+                  const isRunning = Boolean(sessionsById?.[thr.threadSessionId]?.running)
                   const ex = summaries.threads[thr.threadSessionId]
                   const parentThr = thr.parentThreadId ? threadsSnap.byId.get(thr.parentThreadId) : null
                   const fromLabel = parentThr ? parentThr.label : t('panel.main')
                   const originAnswer = ex?.originAnswer || thr.anchorText || thr.anchorSnippet || ''
+                  const pulseDur = isRunning ? '1.35s' : (isHi ? '1.75s' : '3.2s')
+                  const pulseBegin = `-${((idx * 0.57) % 2.8).toFixed(2)}s`
                   return h(React.Fragment, { key: edge.id },
                     h('path', {
-                      className: 'dsh-thr-graph-edge',
+                      className: 'dsh-thr-graph-edge-base',
                       d,
                       stroke: edge.color,
                       'data-highlighted': isHi ? 'true' : undefined,
                       'data-dimmed': isDim ? 'true' : undefined,
                     }),
+                    h('path', {
+                      className: 'dsh-thr-graph-edge',
+                      d,
+                      stroke: edge.color,
+                      'data-running': isRunning ? 'true' : undefined,
+                      'data-highlighted': isHi ? 'true' : undefined,
+                      'data-dimmed': isDim ? 'true' : undefined,
+                    }),
+                    !isDim ? h('circle', {
+                      r: isHi || isRunning ? 3.2 : 2.3,
+                      fill: edge.color,
+                      opacity: isHi || isRunning ? 0.96 : 0.72,
+                    },
+                      h('animateMotion', { dur: pulseDur, begin: pulseBegin, repeatCount: 'indefinite', path: d }),
+                    ) : null,
                     h('path', {
                       className: 'dsh-thr-graph-edge-hit',
                       d,
