@@ -586,6 +586,78 @@ export function extractThreadFirstExchange(events) {
   return { firstQuestion, firstAnswer, replyCount }
 }
 
+function eventForkFingerprint(ev) {
+  if (!ev || typeof ev !== 'object') return ''
+  const d = ev.data && typeof ev.data === 'object' ? ev.data : {}
+  const mid = d.message?.id ?? d.messageId ?? ''
+  return `${ev.seq ?? ''}|${ev.type ?? ''}|${ev.time ?? ''}|${mid}`
+}
+
+export function detectMainForkLinks(observedMains) {
+  if (!Array.isArray(observedMains) || observedMains.length < 2) return []
+  const prepared = observedMains.map((item) => {
+    const events = Array.isArray(item.events) ? item.events : []
+    let seedIdx = -1
+    for (let i = events.length - 1; i >= 0; i--) {
+      if (events[i]?.type === 'session/end-seed' && events[i].data?.inherited === true) {
+        seedIdx = i
+        break
+      }
+    }
+    const sigs = events.map(eventForkFingerprint)
+    return {
+      id: item.id,
+      createdAt: typeof item.createdAt === 'number' && Number.isFinite(item.createdAt) ? item.createdAt : 0,
+      parentSession: typeof item.parentSession === 'string' && item.parentSession ? item.parentSession : null,
+      seedIdx,
+      sigs,
+    }
+  })
+
+  const byId = new Map(prepared.map(p => [p.id, p]))
+  const links = []
+
+  for (const child of prepared) {
+    if (child.parentSession && child.parentSession !== child.id && byId.has(child.parentSession)) {
+      links.push({ parentId: child.parentSession, childId: child.id, sharedEvents: Math.max(0, child.seedIdx) })
+      continue
+    }
+    if (child.seedIdx <= 0) continue
+    const targetLen = child.seedIdx
+    let bestParent = null
+    let bestMatched = 0
+    for (const cand of prepared) {
+      if (cand.id === child.id) continue
+      if (cand.createdAt > 0 && child.createdAt > 0 && cand.createdAt >= child.createdAt) continue
+      if (cand.sigs.length < targetLen) continue
+      // Fast-reject on first & last inherited event before checking exact prefix.
+      if (cand.sigs[0] !== child.sigs[0] || cand.sigs[targetLen - 1] !== child.sigs[targetLen - 1]) continue
+      let allMatch = true
+      for (let i = 1; i < targetLen - 1; i++) {
+        if (cand.sigs[i] !== child.sigs[i]) {
+          allMatch = false
+          break
+        }
+      }
+      if (!allMatch) continue
+      // Among exact full-prefix matches, prefer the closest ancestor (deepest seedIdx, else earliest created original).
+      const candDepth = cand.seedIdx >= 0 ? cand.seedIdx : -1
+      const bestDepth = bestParent ? (bestParent.seedIdx >= 0 ? bestParent.seedIdx : -1) : -2
+      const isBetter = !bestParent
+        || candDepth > bestDepth
+        || (candDepth === bestDepth && cand.createdAt < bestParent.createdAt)
+      if (isBetter) {
+        bestParent = cand
+        bestMatched = targetLen
+      }
+    }
+    if (bestParent) {
+      links.push({ parentId: bestParent.id, childId: child.id, sharedEvents: bestMatched })
+    }
+  }
+  return links
+}
+
 export async function handleGraphSummariesRequest(ctx, body = {}) {
   const sessionQuery = ctx.get?.('sessionQuery') ?? ctx.sessionQuery
   if (!sessionQuery) {
@@ -600,18 +672,27 @@ export async function handleGraphSummariesRequest(ctx, body = {}) {
 
   const mains = {}
   const threads = {}
+  const observedMains = []
 
   for (const sid of mainSessionIds) {
     let obs
     try {
       obs = await sessionQuery.observeSession(sid)
       mains[sid] = extractMainSummary(obs.events)
+      observedMains.push({
+        id: sid,
+        createdAt: obs.header?.createdAt ?? 0,
+        parentSession: obs.header?.parentSession ?? null,
+        events: obs.events,
+      })
     } catch {
       mains[sid] = { firstPrompt: '', firstReply: '' }
     } finally {
       disposeObservation(obs)
     }
   }
+
+  const forkLinks = detectMainForkLinks(observedMains)
 
   for (const sid of threadSessionIds) {
     let obs
@@ -625,7 +706,7 @@ export async function handleGraphSummariesRequest(ctx, body = {}) {
     }
   }
 
-  return { status: 200, payload: { ok: true, mains, threads } }
+  return { status: 200, payload: { ok: true, mains, threads, forkLinks } }
 }
 
 async function readJsonBody(request) {

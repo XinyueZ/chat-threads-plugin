@@ -13,6 +13,7 @@ import {
   handleDiscoverRequest,
   extractMainSummary,
   extractThreadFirstExchange,
+  detectMainForkLinks,
   handleGraphSummariesRequest,
 } from '../index.js'
 
@@ -620,6 +621,31 @@ test('host handleGraphSummariesRequest: extracts main intro and thread first Q/A
   assert.equal(res.payload.threads['side-empty'].firstQuestion, '')
   assert.equal(res.payload.threads['side-empty'].replyCount, 0)
   assert.equal(disposed, 3)
+})
+
+test('host detectMainForkLinks: detects direct and chained main-to-main forks by exact inherited prefix', () => {
+  const shared1 = [
+    { seq: 0, type: 'session/start', time: 100, data: {} },
+    { seq: 1, type: 'user/message', time: 101, data: { content: 'hi' } },
+    { seq: 2, type: 'assistant/message', time: 102, data: { message: { id: 'm1', content: 'hello' } } },
+  ]
+  const mainA = {
+    id: 'main-A', createdAt: 100, events: [...shared1, { seq: 3, type: 'user/message', time: 120, data: { content: 'later in A' } }],
+  }
+  const mainB = {
+    id: 'main-B', createdAt: 200, events: [...shared1, { seq: 3, type: 'session/end-seed', time: 200, data: { inherited: true } }, { seq: 4, type: 'user/message', time: 210, data: { content: 'branch B' } }],
+  }
+  const mainC = {
+    id: 'main-C', createdAt: 300, events: [...mainB.events, { seq: 5, type: 'session/end-seed', time: 300, data: { inherited: true } }, { seq: 6, type: 'user/message', time: 310, data: { content: 'branch C from B' } }],
+  }
+  const mainUnrelated = {
+    id: 'main-X', createdAt: 150, events: [{ seq: 0, type: 'session/start', time: 150, data: {} }],
+  }
+  const links = detectMainForkLinks([mainA, mainB, mainC, mainUnrelated])
+  assert.deepEqual(links, [
+    { parentId: 'main-A', childId: 'main-B', sharedEvents: 3 },
+    { parentId: 'main-B', childId: 'main-C', sharedEvents: 5 },
+  ])
 })
 
 test('host handleValidateRequest & handleAnchorRequest: verify parent, thread, and anchor existence', async () => {

@@ -363,6 +363,12 @@ window.__ModuleLoader__.load({
       `.dsh-thr-graph-edge { fill: none; stroke-width: 2; stroke-linecap: round; opacity: 0.56; transition: opacity 140ms ease, stroke-width 140ms ease; }`,
       `.dsh-thr-graph-edge[data-highlighted="true"] { opacity: 1; stroke-width: 3; }`,
       `.dsh-thr-graph-edge[data-dimmed="true"] { opacity: 0.14; }`,
+      /* Animated dot-segment-dot (• —— •) connector for main-to-main Fork relationships */
+      `@keyframes dsh-thr-fork-flow { from { stroke-dashoffset: 52; } to { stroke-dashoffset: 0; } }`,
+      `.dsh-thr-graph-fork-track { fill: none; stroke: #38BDF8; stroke-width: 1.5; opacity: 0.22; }`,
+      `.dsh-thr-graph-fork-edge { fill: none; stroke: #38BDF8; stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 1 7 18 7 1 18; opacity: 0.92; animation: dsh-thr-fork-flow 1650ms linear infinite; transition: opacity 140ms ease; }`,
+      `.dsh-thr-graph-fork-edge[data-dimmed="true"], .dsh-thr-graph-fork-track[data-dimmed="true"] { opacity: 0.12; }`,
+      `.dsh-thr-graph-fork-badge { font-size: 9.5px; font-weight: 700; fill: #38BDF8; letter-spacing: 0.04em; opacity: 0.85; }`,
 
       /* Graph floating toolbar (top-right) & subtle hint (bottom-left) */
       `.dsh-thr-graph-toolbar { position: absolute; top: 14px; right: 16px; z-index: 12; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, #1c1c1e) 82%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3); border: 1px solid var(--dsw-alias-border-l2, rgba(128,128,128,0.26)); box-shadow: 0 6px 20px rgba(0,0,0,0.16); }`,
@@ -424,7 +430,7 @@ window.__ModuleLoader__.load({
       `.dsh-thr-dot-ring-orbit { position: absolute; left: 50%; top: 50%; pointer-events: none; animation: dsh-thr-dot-ring-orbit 2400ms linear infinite; }`,
       `.dsh-thr-gdot-shell { position: relative; display: inline-flex; align-items: center; justify-content: center; }`,
       `.dsh-thr-rail-dot-shell { position: relative; display: inline-flex; align-items: center; justify-content: center; }`,
-      `@media (prefers-reduced-motion: reduce) { .dsh-thr-action, .dsh-thr-crumb-main, .dsh-thr-crumb-pill, .dsh-thr-icon-btn, .dsh-thr-resize-handle { transition: none; } .dsh-thr-spinner, .dsh-thr-dot-ring-inline, .dsh-thr-dot-ring-orbit, .dsh-thr-panel[data-flash="true"] { animation: none; } }`,
+      `@media (prefers-reduced-motion: reduce) { .dsh-thr-action, .dsh-thr-crumb-main, .dsh-thr-crumb-pill, .dsh-thr-icon-btn, .dsh-thr-resize-handle { transition: none; } .dsh-thr-spinner, .dsh-thr-dot-ring-inline, .dsh-thr-dot-ring-orbit, .dsh-thr-graph-fork-edge, .dsh-thr-panel[data-flash="true"] { animation: none; } }`,
     ].join('\n')
 
     function normalizeHexColor(value) {
@@ -2399,7 +2405,7 @@ window.__ModuleLoader__.load({
 
       /* Single linear onResume refresh: discover side threads + fetch fresh main/thread summaries (never self-cancels) */
       const rootRef = useRef(null)
-      const [summaries, setSummaries] = useState(() => ({ mains: {}, threads: {} }))
+      const [summaries, setSummaries] = useState(() => ({ mains: {}, threads: {}, forkLinks: [] }))
       const [refreshing, setRefreshing] = useState(false)
       const fetchSeqRef = useRef(0)
       const lastResumeAtRef = useRef(0)
@@ -2446,6 +2452,7 @@ window.__ModuleLoader__.load({
             setSummaries({
               mains: res.mains || {},
               threads: res.threads || {},
+              forkLinks: Array.isArray(res.forkLinks) ? res.forkLinks : [],
             })
           } catch {
             // Keep existing summaries intact on transient errors.
@@ -2945,6 +2952,43 @@ window.__ModuleLoader__.load({
               style: { transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` },
             },
               h('svg', { className: 'dsh-thr-graph-edges', 'aria-hidden': 'true' },
+                (summaries.forkLinks || []).map((link) => {
+                  const fromKey = `main:${link.parentId}`
+                  const toKey = `main:${link.childId}`
+                  const p1 = positions[fromKey]
+                  const p2 = positions[toKey]
+                  if (!p1 || !p2) return null
+                  const mx = (p1.x + p2.x) / 2
+                  const my = (p1.y + p2.y) / 2
+                  const dx = p2.x - p1.x
+                  const dy = p2.y - p1.y
+                  const cx = mx - dy * 0.16
+                  const cy = my + dx * 0.16
+                  const d = `M ${p1.x} ${p1.y} Q ${cx} ${cy} ${p2.x} ${p2.y}`
+                  const midX = 0.25 * p1.x + 0.5 * cx + 0.25 * p2.x
+                  const midY = 0.25 * p1.y + 0.5 * cy + 0.25 * p2.y
+                  const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI
+                  const isDim = highlightedKeys ? !(highlightedKeys.has(fromKey) || highlightedKeys.has(toKey)) : false
+                  const arrowOpacity = isDim ? 0.14 : 0.95
+                  return h(React.Fragment, { key: `fork:${fromKey}->${toKey}` },
+                    h('path', { className: 'dsh-thr-graph-fork-track', d, 'data-dimmed': isDim ? 'true' : undefined }),
+                    h('path', { className: 'dsh-thr-graph-fork-edge', d, 'data-dimmed': isDim ? 'true' : undefined }),
+                    h('g', { opacity: arrowOpacity },
+                      h('path', {
+                        d: 'M -5 -3.6 L 3.5 0 L -5 3.6 L -2.8 0 Z',
+                        fill: '#38BDF8',
+                        transform: `translate(${Math.round(midX)}, ${Math.round(midY)}) rotate(${angleDeg.toFixed(1)})`,
+                      }),
+                      h('path', { d: 'M -4.5 -3.2 L 3.2 0 L -4.5 3.2 L -2.5 0 Z', fill: '#38BDF8' },
+                        h('animateMotion', { dur: '2.2s', repeatCount: 'indefinite', rotate: 'auto', path: d }),
+                      ),
+                      h('path', { d: 'M -4.5 -3.2 L 3.2 0 L -4.5 3.2 L -2.5 0 Z', fill: '#38BDF8' },
+                        h('animateMotion', { dur: '2.2s', begin: '-1.1s', repeatCount: 'indefinite', rotate: 'auto', path: d }),
+                      ),
+                    ),
+                    h('text', { className: 'dsh-thr-graph-fork-badge', x: Math.round(midX), y: Math.round(midY - 10), textAnchor: 'middle', opacity: isDim ? 0.15 : 0.85 }, 'FORK'),
+                  )
+                }),
                 edges.map((edge) => {
                   const p1 = positions[edge.fromKey]
                   const p2 = positions[edge.toKey]
