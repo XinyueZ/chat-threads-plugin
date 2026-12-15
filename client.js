@@ -155,6 +155,7 @@ window.__ModuleLoader__.load({
         'graph.edgeUserQ': '人类提问',
         'graph.edgeAiA': 'AI 回答',
         'graph.edgeEmpty': '暂无分叉点问答摘要',
+        'graph.tipVolume': '{turns} 轮 · {chars} 字',
         'graph.zoomIn': '放大',
         'graph.zoomOut': '缩小',
         'graph.stats': '{m} 个主对话 · {n} 个 Thread',
@@ -217,6 +218,7 @@ window.__ModuleLoader__.load({
         'graph.edgeUserQ': 'Human question',
         'graph.edgeAiA': 'AI reply',
         'graph.edgeEmpty': 'No branch-point Q&A available',
+        'graph.tipVolume': '{turns} turn(s) · {chars} chars',
         'graph.zoomIn': 'Zoom in',
         'graph.zoomOut': 'Zoom out',
         'graph.stats': '{m} chats · {n} threads',
@@ -432,7 +434,7 @@ window.__ModuleLoader__.load({
       `.dsh-thr-gdot-wrap { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: grab; transition: opacity 140ms ease; }`,
       `.dsh-thr-gdot-wrap:active { cursor: grabbing; }`,
       `.dsh-thr-gdot-wrap[data-dimmed="true"] { opacity: 0.22; }`,
-      `.dsh-thr-gdot { width: 32px; height: 32px; border-radius: 999px; border: 2px solid color-mix(in srgb, #FFFFFF 70%, var(--dot-color)); background: var(--dot-color, #3B82F6); color: #FFFFFF; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; justify-content: center; box-shadow: inset 0 1.5px 2px rgba(255,255,255,0.34), 0 3px 12px color-mix(in srgb, var(--dot-color, #3B82F6) 46%, transparent); transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease; }`,
+      `.dsh-thr-gdot { width: 24px; height: 24px; border-radius: 999px; border: 2px solid color-mix(in srgb, #FFFFFF 70%, var(--dot-color)); background: var(--dot-color, #3B82F6); color: #FFFFFF; font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; justify-content: center; box-shadow: inset 0 1.5px 2px rgba(255,255,255,0.34), 0 3px 12px color-mix(in srgb, var(--dot-color, #3B82F6) 46%, transparent); transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1), height 240ms cubic-bezier(0.22, 1, 0.36, 1), font-size 240ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease; }`,
       `.dsh-thr-gdot[data-nested="true"] { width: 28px; height: 28px; font-size: 11px; }`,
       `@media (hover: hover) { .dsh-thr-gdot-wrap:hover .dsh-thr-gdot { transform: scale(1.16); box-shadow: inset 0 1.5px 2px rgba(255,255,255,0.45), 0 0 0 5px color-mix(in srgb, var(--dot-color, #3B82F6) 28%, transparent), 0 4px 16px color-mix(in srgb, var(--dot-color, #3B82F6) 56%, transparent); } }`,
       `.dsh-thr-gdot-wrap[data-highlighted="true"] .dsh-thr-gdot { box-shadow: inset 0 1.5px 2px rgba(255,255,255,0.45), 0 0 0 4px color-mix(in srgb, var(--dot-color, #3B82F6) 32%, transparent), 0 4px 14px color-mix(in srgb, var(--dot-color, #3B82F6) 55%, transparent); }`,
@@ -715,6 +717,31 @@ window.__ModuleLoader__.load({
         updatedAt: Date.now(),
       }
       safeStorageSet(storage, GRAPH_STATE_KEY, JSON.stringify(all))
+    }
+
+    const GRAPH_DOT_MIN_SIZE = 24
+    const GRAPH_DOT_MAX_SIZE = 56
+
+    /**
+     * Compute Graph thread dot diameter (24px..56px) from its own internal chat volume.
+     * Strictly turn-dominated: text bonus is bounded strictly below 1 turn (0 .. <0.7),
+     * so a thread with more turns is ALWAYS larger than a thread with fewer turns regardless of text length.
+     */
+    function computeGraphDotSize(replyCount, charCount) {
+      const turns = Math.max(0, Math.floor(Number(replyCount) || 0))
+      const chars = Math.max(0, Number(charCount) || 0)
+      if (turns === 0 && chars === 0) return GRAPH_DOT_MIN_SIZE
+      const textBonus = chars > 0 ? 0.7 * (chars / (chars + 3500)) : 0
+      const effective = turns + textBonus
+      const norm = Math.min(1, Math.log1p(effective) / Math.log1p(36))
+      return Number((GRAPH_DOT_MIN_SIZE + norm * (GRAPH_DOT_MAX_SIZE - GRAPH_DOT_MIN_SIZE)).toFixed(1))
+    }
+
+    function formatCompactChars(n) {
+      const num = Math.max(0, Math.round(Number(n) || 0))
+      if (num >= 10000) return `${(num / 1000).toFixed(0)}k`
+      if (num >= 1000) return `${(num / 1000).toFixed(1)}k`
+      return String(num)
     }
 
     function selectWorkspaceMainSessions(workspacesSnap, sessionsSnap, currentRootSessionId) {
@@ -2947,7 +2974,11 @@ window.__ModuleLoader__.load({
               },
                 h('div', { className: 'dsh-thr-gtip-head' },
                   h('span', { className: 'dsh-thr-rail-tip-label' }, thr.label),
-                  h('span', { className: 'dsh-thr-rail-tip-count' }, t('rail.tipCount', { n: count })),
+                  h('span', { className: 'dsh-thr-rail-tip-count' },
+                    ex && (ex.replyCount > 0 || ex.charCount > 0)
+                      ? `${t('graph.tipVolume', { turns: ex.replyCount || 0, chars: formatCompactChars(ex.charCount || 0) })} · ${t('rail.tipCount', { n: count })}`
+                      : t('rail.tipCount', { n: count }),
+                  ),
                 ),
                 loading
                   ? h('div', { className: 'dsh-thr-gtip-muted' }, t('graph.tipLoading'))
@@ -3272,6 +3303,11 @@ window.__ModuleLoader__.load({
                 if (!pt) return null
                 const pal = resolveThreadPalette(thr)
                 const subCount = threadsSnap.subtreeCountById.get(thr.id) || 1
+                const thrStats = summaries.threads[thr.threadSessionId]
+                const dotSize = computeGraphDotSize(thrStats?.replyCount || 0, thrStats?.charCount || 0)
+                const dotFontSize = Math.max(10, Math.min(16, Math.round(dotSize * 0.36)))
+                const ringSize = Math.round(dotSize + 14)
+                const ringDotRadius = Math.max(1.45, Math.min(2.35, Number((dotSize * 0.052).toFixed(2))))
                 const isRunning = Boolean(sessionsById?.[thr.threadSessionId]?.running)
                 const isHi = highlightedKeys ? highlightedKeys.has(key) : false
                 const isDim = highlightedKeys ? !isHi : false
@@ -3300,7 +3336,7 @@ window.__ModuleLoader__.load({
                 },
                   h('div', { className: 'dsh-thr-gdot-shell' },
                     isRunning
-                      ? h(RotatingDotRing, { size: thr.depth > 1 ? 42 : 46, dotCount: 12, dotRadius: 1.75, color: pal.bright, orbit: true })
+                      ? h(RotatingDotRing, { size: ringSize, dotCount: 12, dotRadius: ringDotRadius, color: pal.bright, orbit: true })
                       : null,
                     h('div', {
                       className: 'dsh-thr-gdot',
@@ -3309,6 +3345,7 @@ window.__ModuleLoader__.load({
                       role: 'button',
                       tabIndex: 0,
                       'aria-label': `${thr.label} (${subCount})`,
+                      style: { width: `${dotSize}px`, height: `${dotSize}px`, fontSize: `${dotFontSize}px` },
                     }, String(subCount)),
                   ),
                   h('span', { className: 'dsh-thr-gdot-label' }, thr.label),
@@ -4313,6 +4350,7 @@ window.__ModuleLoader__.load({
         getDirectThreadsForSession,
         paginateThreadDots,
         mergeDiscoveredThreads,
+        computeGraphDotSize,
         selectWorkspaceMainSessions,
         computeInitialGraphLayout,
         readGraphWorkspaceState,

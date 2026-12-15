@@ -593,7 +593,7 @@ export function extractSeedOriginTurn(events) {
 }
 
 export function extractThreadFirstExchange(events) {
-  if (!Array.isArray(events) || events.length === 0) return { firstQuestion: '', firstAnswer: '', replyCount: 0 }
+  if (!Array.isArray(events) || events.length === 0) return { firstQuestion: '', firstAnswer: '', replyCount: 0, charCount: 0 }
   let seedIdx = -1
   for (let i = events.length - 1; i >= 0; i--) {
     if (events[i]?.type === 'session/end-seed' && events[i].data?.inherited === true) {
@@ -605,23 +605,30 @@ export function extractThreadFirstExchange(events) {
   let firstQuestion = ''
   let firstAnswer = ''
   let replyCount = 0
+  let charCount = 0
   for (let i = startIdx; i < events.length; i++) {
     const ev = events[i]
     if (ev?.type === 'user/message') {
       const srcKind = ev.data?.source?.kind
       if (srcKind === undefined || srcKind === 'user') {
         replyCount += 1
-        if (!firstQuestion) {
-          const txt = extractAssistantText(ev.data?.content)
-          if (txt.trim()) firstQuestion = truncateText(txt, 200)
+        const txt = extractAssistantText(ev.data?.content)
+        const trimmed = txt.trim()
+        if (trimmed) {
+          charCount += trimmed.length
+          if (!firstQuestion) firstQuestion = truncateText(trimmed, 200)
         }
       }
-    } else if (ev?.type === 'assistant/message' && firstQuestion && !firstAnswer) {
+    } else if (ev?.type === 'assistant/message') {
       const txt = extractAssistantText(ev.data?.message?.content ?? ev.data?.content)
-      if (txt.trim()) firstAnswer = truncateText(txt, 260)
+      const trimmed = txt.trim()
+      if (trimmed) {
+        charCount += trimmed.length
+        if (firstQuestion && !firstAnswer) firstAnswer = truncateText(trimmed, 260)
+      }
     }
   }
-  return { firstQuestion, firstAnswer, replyCount }
+  return { firstQuestion, firstAnswer, replyCount, charCount }
 }
 
 function eventForkFingerprint(ev) {
@@ -746,7 +753,7 @@ export async function handleGraphSummariesRequest(ctx, body = {}) {
         ...extractSeedOriginTurn(obs.events),
       }
     } catch {
-      threads[sid] = { firstQuestion: '', firstAnswer: '', replyCount: 0, originQuestion: '', originAnswer: '' }
+      threads[sid] = { firstQuestion: '', firstAnswer: '', replyCount: 0, charCount: 0, originQuestion: '', originAnswer: '' }
     } finally {
       disposeObservation(obs)
     }

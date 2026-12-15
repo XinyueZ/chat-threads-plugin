@@ -543,6 +543,27 @@ test('graph helpers: workspace filtering excludes archived/side/subagent and kee
   assert.equal(collapsedPos['thread:thr-1-1'], undefined)
 })
 
+test('graph dot sizing: strictly turn-dominated (10 tiny turns > 9 huge turns), text breaks ties within same turn', () => {
+  const { computeGraphDotSize } = loadClientInternals()
+  assert.equal(computeGraphDotSize(0, 0), 24)
+
+  // Same turn count: larger text yields larger dot
+  const t3Short = computeGraphDotSize(3, 80)
+  const t3Long = computeGraphDotSize(3, 50000)
+  assert.ok(t3Long > t3Short, `expected ${t3Long} > ${t3Short}`)
+
+  // Strict turn dominance: 10 turns with minimal text MUST beat 9 turns with massive text
+  const t9Massive = computeGraphDotSize(9, 10_000_000)
+  const t10Tiny = computeGraphDotSize(10, 10)
+  assert.ok(t10Tiny > t9Massive, `expected 10 tiny turns (${t10Tiny}) > 9 massive turns (${t9Massive})`)
+
+  // Also check 2 tiny turns > 1 massive turn
+  assert.ok(computeGraphDotSize(2, 5) > computeGraphDotSize(1, 10_000_000))
+
+  // Upper bound stays clamped at 56px
+  assert.equal(computeGraphDotSize(100, 500_000), 56)
+})
+
 test('graph state persistence: saves and restores per-workspace node positions, zoom/pan view, and collapsed roots', () => {
   const { readGraphWorkspaceState, writeGraphWorkspaceState } = loadClientInternals()
   const storage = createMemoryStorage()
@@ -620,6 +641,8 @@ test('host handleGraphSummariesRequest: extracts main intro and thread first Q/A
   assert.equal(res.payload.threads['side-1'].originQuestion, 'Old inherited prompt')
   assert.equal(res.payload.threads['side-1'].originAnswer, 'Old inherited answer')
   assert.equal(res.payload.threads['side-1'].replyCount, 1)
+  assert.ok(res.payload.threads['side-1'].charCount > 50)
+  assert.equal(res.payload.threads['side-empty'].charCount, 0)
   assert.equal(res.payload.threads['side-empty'].firstQuestion, '')
   assert.equal(res.payload.threads['side-empty'].replyCount, 0)
   assert.equal(disposed, 3)
