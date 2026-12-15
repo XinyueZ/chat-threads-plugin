@@ -37,6 +37,8 @@ window.__ModuleLoader__.load({
     const PANEL_WIDTH_KEY = 'dsh:chat-threads:panel-width:v1'
     const DELETED_THREADS_KEY = 'dsh:chat-threads:deleted:v1'
     const GRAPH_STATE_KEY = 'dsh:chat-threads:graph-state:v1'
+    const FAVORITES_STORAGE_KEY = 'dsh:chat-favorites:v1'
+    const FAV_ACCENT = '#F59E0B'
     const STYLE_ID = 'dsh-chat-threads-styles'
     const API_FORK_PATH = '/api/chat-threads/fork'
     const API_VALIDATE_PATH = '/api/chat-threads/validate'
@@ -156,6 +158,13 @@ window.__ModuleLoader__.load({
         'graph.edgeAiA': 'AI 回答',
         'graph.edgeEmpty': '暂无分叉点问答摘要',
         'graph.tipVolume': '{turns} 轮 · {chars} 字',
+        'graph.statsWithFav': '{m} 个主对话 · {n} 个 Thread · {f} 条收藏',
+        'graph.favToggle': '收藏',
+        'graph.favToggleTitle': '显示或隐藏画布上的收藏品节点',
+        'graph.favCount': '{n} 条收藏',
+        'graph.favFallback': 'AI 回答收藏',
+        'graph.favCardHint': '点击定位到该收藏的 AI 回答，拖拽可移动',
+        'graph.edgeFavTitle': '收藏的 AI 回答',
         'graph.zoomIn': '放大',
         'graph.zoomOut': '缩小',
         'graph.stats': '{m} 个主对话 · {n} 个 Thread',
@@ -219,6 +228,13 @@ window.__ModuleLoader__.load({
         'graph.edgeAiA': 'AI reply',
         'graph.edgeEmpty': 'No branch-point Q&A available',
         'graph.tipVolume': '{turns} turn(s) · {chars} chars',
+        'graph.statsWithFav': '{m} chats · {n} threads · {f} favs',
+        'graph.favToggle': 'Favorites',
+        'graph.favToggleTitle': 'Show or hide bookmarked reply nodes',
+        'graph.favCount': '{n} fav(s)',
+        'graph.favFallback': 'Bookmarked AI reply',
+        'graph.favCardHint': 'Click to jump to this bookmarked reply, drag to move',
+        'graph.edgeFavTitle': 'Bookmarked AI reply',
         'graph.zoomIn': 'Zoom in',
         'graph.zoomOut': 'Zoom out',
         'graph.stats': '{m} chats · {n} threads',
@@ -406,6 +422,7 @@ window.__ModuleLoader__.load({
       `.dsh-thr-graph-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 26px; padding: 0 10px; border: none; border-radius: 999px; background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background-color 110ms ease, color 110ms ease; }`,
       `.dsh-thr-graph-btn-icon { width: 26px; padding: 0; }`,
       `@media (hover: hover) { .dsh-thr-graph-btn:hover { background: var(--dsw-alias-interactive-bg-hover); } }`,
+      `.dsh-thr-graph-btn[data-fav-active="true"] { background: color-mix(in srgb, #F59E0B 18%, transparent); color: #F59E0B; }`,
       `.dsh-thr-graph-btn:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }`,
       `.dsh-thr-graph-zoom-val { min-width: 38px; text-align: center; font-size: 11px; font-weight: 600; color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; }`,
       `.dsh-thr-graph-hint { position: absolute; left: 16px; bottom: 14px; z-index: 10; padding: 5px 11px; border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, #1c1c1e) 72%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.2)); font-size: 11px; color: var(--dsw-alias-label-tertiary); pointer-events: none; }`,
@@ -429,6 +446,18 @@ window.__ModuleLoader__.load({
       `.dsh-thr-gcard-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 2px; }`,
       `.dsh-thr-gcard-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px; background: var(--dsw-alias-bg-layer-2, rgba(128,128,128,0.14)); color: var(--dsw-alias-label-secondary); font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; }`,
       `.dsh-thr-gcard-pill[data-has="true"] { background: color-mix(in srgb, var(--dsw-alias-state-business-primary, #3B82F6) 15%, transparent); color: var(--dsw-alias-state-business-primary, #3B82F6); }`,
+
+      /* Favorite bookmark rounded-rectangle card node (2-line layout matching sidebar Favorites) */
+      `.dsh-thr-gfav { position: absolute; width: 214px; padding: 8px 11px; border-radius: 12px; background: color-mix(in srgb, #F59E0B 9%, var(--dsw-alias-bg-layer-1, #1f2937)); border: 1.5px solid color-mix(in srgb, #F59E0B 48%, var(--dsw-alias-border-l2, rgba(128,128,128,0.28))); box-shadow: 0 5px 16px rgba(0, 0, 0, 0.16); color: var(--dsw-alias-label-primary); display: flex; flex-direction: column; gap: 3px; box-sizing: border-box; cursor: grab; transform: translate(-50%, -50%); transition: box-shadow 140ms ease, border-color 140ms ease, transform 140ms ease, opacity 140ms ease; }`,
+      `.dsh-thr-gfav:active { cursor: grabbing; }`,
+      `@media (hover: hover) { .dsh-thr-gfav:hover { border-color: #F59E0B; box-shadow: 0 0 0 2.5px color-mix(in srgb, #F59E0B 26%, transparent), 0 8px 22px rgba(0, 0, 0, 0.22); } }`,
+      `.dsh-thr-gfav[data-highlighted="true"] { border-color: #F59E0B; box-shadow: 0 0 0 2.5px color-mix(in srgb, #F59E0B 34%, transparent), 0 8px 22px rgba(0, 0, 0, 0.24); }`,
+      `.dsh-thr-gfav[data-dimmed="true"] { opacity: 0.22; }`,
+      `.dsh-thr-gfav-line1 { display: flex; align-items: center; gap: 6px; min-width: 0; }`,
+      `.dsh-thr-gfav-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; color: #F59E0B; }`,
+      `.dsh-thr-gfav-snippet { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; line-height: 18px; color: var(--dsw-alias-label-primary); }`,
+      `.dsh-thr-gfav-prompt { min-width: 0; padding-left: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-tertiary); }`,
+      `.dsh-thr-gcard-fav-pill { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, #F59E0B 16%, transparent); color: #F59E0B; font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; }`,
 
       /* Thread dot node (exact same color & subtree count as floating dots pill) */
       `.dsh-thr-gdot-wrap { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: grab; transition: opacity 140ms ease; }`,
@@ -704,7 +733,8 @@ window.__ModuleLoader__.load({
       const collapsedRoots = Array.isArray(entry.collapsedRoots)
         ? Array.from(new Set(entry.collapsedRoots.filter(id => typeof id === 'string' && id.trim())))
         : []
-      return { positions, view, collapsedRoots }
+      const showFavorites = typeof entry.showFavorites === 'boolean' ? entry.showFavorites : true
+      return { positions, view, collapsedRoots, showFavorites }
     }
 
     function writeGraphWorkspaceState(storage, workspaceKey, state) {
@@ -714,9 +744,102 @@ window.__ModuleLoader__.load({
         positions: state.positions || {},
         view: state.view || null,
         collapsedRoots: Array.isArray(state.collapsedRoots) ? state.collapsedRoots : [],
+        showFavorites: typeof state.showFavorites === 'boolean' ? state.showFavorites : true,
         updatedAt: Date.now(),
       }
       safeStorageSet(storage, GRAPH_STATE_KEY, JSON.stringify(all))
+    }
+
+    function readFavoritesFromStorage(storage) {
+      const raw = safeStorageGet(storage, FAVORITES_STORAGE_KEY)
+      if (!raw) return []
+      try {
+        const parsed = JSON.parse(raw)
+        const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : [])
+        const out = []
+        const seen = new Set()
+        for (const item of list) {
+          if (!item || typeof item !== 'object') continue
+          const sessionId = typeof item.sessionId === 'string' ? item.sessionId.trim() : ''
+          const messageId = typeof item.messageId === 'string' ? item.messageId.trim() : ''
+          if (!sessionId || !messageId) continue
+          const id = (typeof item.id === 'string' && item.id.trim()) ? item.id.trim() : `${sessionId}::${messageId}`
+          if (seen.has(id)) continue
+          seen.add(id)
+          out.push({
+            id,
+            sessionId,
+            messageId,
+            turn: typeof item.turn === 'number' && Number.isFinite(item.turn) ? item.turn : null,
+            turnStartSeq: typeof item.turnStartSeq === 'number' && Number.isFinite(item.turnStartSeq) ? item.turnStartSeq : null,
+            messageSeq: typeof item.messageSeq === 'number' && Number.isFinite(item.messageSeq) ? item.messageSeq : null,
+            snippet: typeof item.snippet === 'string' ? item.snippet.trim() : '',
+            userPrompt: typeof item.userPrompt === 'string' ? item.userPrompt.trim() : '',
+            createdAt: typeof item.createdAt === 'number' && Number.isFinite(item.createdAt) ? item.createdAt : 0,
+          })
+        }
+        out.sort((a, b) => {
+          const aSeq = a.messageSeq ?? a.createdAt
+          const bSeq = b.messageSeq ?? b.createdAt
+          if (aSeq !== bSeq) return aSeq - bSeq
+          return a.id.localeCompare(b.id)
+        })
+        return out
+      } catch {
+        return []
+      }
+    }
+
+    function createFavoritesMirrorStore(storage) {
+      const listeners = new Set()
+      let items = readFavoritesFromStorage(storage)
+      let rawCache = safeStorageGet(storage, FAVORITES_STORAGE_KEY)
+      return {
+        getSnapshot() { return items },
+        subscribe(listener) {
+          listeners.add(listener)
+          return () => { listeners.delete(listener) }
+        },
+        reloadFromStorage() {
+          const nextRaw = safeStorageGet(storage, FAVORITES_STORAGE_KEY)
+          if (nextRaw === rawCache) return
+          rawCache = nextRaw
+          items = readFavoritesFromStorage(storage)
+          for (const listener of Array.from(listeners)) {
+            try { listener() } catch {}
+          }
+        },
+      }
+    }
+
+    function attachWorkspaceFavorites(favItems, mains, threadsSnap) {
+      if (!Array.isArray(favItems) || favItems.length === 0) return []
+      const mainSet = new Set(mains.map(m => m.id))
+      const attached = []
+      for (const fav of favItems) {
+        if (!fav || !fav.sessionId) continue
+        const thr = threadsSnap?.byThreadSessionId?.get(fav.sessionId)
+        if (thr && mainSet.has(thr.rootSessionId)) {
+          attached.push({
+            ...fav,
+            parentKind: 'thread',
+            parentKey: `thread:${thr.id}`,
+            parentThread: thr,
+            rootSessionId: thr.rootSessionId,
+          })
+          continue
+        }
+        if (mainSet.has(fav.sessionId)) {
+          attached.push({
+            ...fav,
+            parentKind: 'main',
+            parentKey: `main:${fav.sessionId}`,
+            parentThread: null,
+            rootSessionId: fav.sessionId,
+          })
+        }
+      }
+      return attached
     }
 
     const GRAPH_DOT_MIN_SIZE = 24
@@ -790,25 +913,54 @@ window.__ModuleLoader__.load({
       return result
     }
 
-    function computeInitialGraphLayout(mains, threadsSnap, expandedRoots) {
+    function computeInitialGraphLayout(mains, threadsSnap, expandedRoots, workspaceFavs = [], showFavorites = true) {
       const positions = {}
       const cols = Math.max(1, Math.min(3, Math.ceil(Math.sqrt(Math.max(1, mains.length)))))
-      // Pre-compute each main cluster's direct threads and approximate radius for collision-free spacing.
+      const favsByParentKey = new Map()
+      if (showFavorites && Array.isArray(workspaceFavs)) {
+        for (const fav of workspaceFavs) {
+          let bucket = favsByParentKey.get(fav.parentKey)
+          if (!bucket) {
+            bucket = []
+            favsByParentKey.set(fav.parentKey, bucket)
+          }
+          bucket.push(fav)
+        }
+      }
+
       const clusters = mains.map((main) => {
         const rootThreads = threadsSnap.items.filter(it => it.rootSessionId === main.id)
         const direct = getDirectThreadsForSession(threadsSnap, main.id)
-        const expanded = expandedRoots.has(main.id) && direct.length > 0
+        const directFavs = favsByParentKey.get(`main:${main.id}`) || []
+        const hasAnyFavs = showFavorites && Array.isArray(workspaceFavs) && workspaceFavs.some(f => f.rootSessionId === main.id)
+        const expanded = expandedRoots.has(main.id) && (direct.length > 0 || hasAnyFavs)
         let maxDepth = 0
         if (expanded) {
           for (const thr of rootThreads) maxDepth = Math.max(maxDepth, thr.depth || 1)
+          if (hasAnyFavs) maxDepth = Math.max(maxDepth, 1) + 0.55
         }
-        const radius = expanded ? (205 + Math.max(0, maxDepth - 1) * 98 + Math.min(84, direct.length * 10)) : 165
-        return { main, rootThreads, direct, expanded, radius }
+        const orbitCount = direct.length + directFavs.length
+        const radius = expanded ? (212 + Math.max(0, maxDepth - 1) * 102 + Math.min(96, orbitCount * 11)) : 168
+        return { main, rootThreads, direct, directFavs, expanded, radius }
       })
 
-      const maxRadius = clusters.reduce((m, c) => Math.max(m, c.radius), 185)
-      const cellW = Math.max(400, Math.round(maxRadius * 2.2))
-      const cellH = Math.max(320, Math.round(maxRadius * 1.96))
+      const maxRadius = clusters.reduce((m, c) => Math.max(m, c.radius), 190)
+      const cellW = Math.max(420, Math.round(maxRadius * 2.22))
+      const cellH = Math.max(330, Math.round(maxRadius * 1.98))
+
+      const placeAttachedFavs = (parentKey, parentX, parentY, baseAngle, dist) => {
+        const favs = favsByParentKey.get(parentKey) || []
+        const fn = favs.length
+        if (fn === 0) return
+        const spread = Math.min(Math.PI * 0.9, Math.max(0.5, (fn - 1) * 0.44))
+        for (let i = 0; i < fn; i++) {
+          const ang = fn === 1 ? baseAngle : baseAngle - spread / 2 + (i * spread) / (fn - 1)
+          positions[`fav:${favs[i].id}`] = {
+            x: Math.round(parentX + Math.cos(ang) * dist),
+            y: Math.round(parentY + Math.sin(ang) * dist),
+          }
+        }
+      }
 
       const placeSubtree = (parentNodeId, parentX, parentY, children, baseAngle, spreadAngle, dist, depth) => {
         const n = children.length
@@ -820,14 +972,18 @@ window.__ModuleLoader__.load({
             : (n === 1 ? baseAngle : baseAngle - spreadAngle / 2 + (i * spreadAngle) / (n - 1))
           const x = Math.round(parentX + Math.cos(angle) * dist)
           const y = Math.round(parentY + Math.sin(angle) * dist)
-          positions[`thread:${child.id}`] = { x, y }
+          const childKey = `thread:${child.id}`
+          positions[childKey] = { x, y }
           const grandChildren = (threadsSnap.childrenByParentId.get(child.id) || [])
             .slice()
             .sort((a, b) => (a.anchorSeq ?? a.createdAt) - (b.anchorSeq ?? b.createdAt))
           if (grandChildren.length > 0) {
             const childSpread = Math.min(Math.PI * 0.85, Math.max(0.55, (grandChildren.length - 1) * 0.45))
-            placeSubtree(`thread:${child.id}`, x, y, grandChildren, angle, childSpread, 98, depth + 1)
+            placeSubtree(childKey, x, y, grandChildren, angle, childSpread, 102, depth + 1)
           }
+          // Place favorites attached to this thread outward along a slightly offset radial direction.
+          const favOffsetAngle = grandChildren.length > 0 ? angle + 0.58 : angle
+          placeAttachedFavs(childKey, x, y, favOffsetAngle, 148)
         }
       }
 
@@ -836,14 +992,157 @@ window.__ModuleLoader__.load({
         const col = index % cols
         const cx = Math.round(col * cellW)
         const cy = Math.round(row * cellH)
-        positions[`main:${cluster.main.id}`] = { x: cx, y: cy }
+        const mainKey = `main:${cluster.main.id}`
+        positions[mainKey] = { x: cx, y: cy }
         if (cluster.expanded) {
-          const r1 = cluster.direct.length <= 4 ? 205 : Math.min(265, 195 + cluster.direct.length * 11)
-          placeSubtree(`main:${cluster.main.id}`, cx, cy, cluster.direct, 0, Math.PI * 2, r1, 1)
+          const r1 = cluster.direct.length <= 4 ? 210 : Math.min(272, 198 + cluster.direct.length * 11)
+          if (cluster.direct.length > 0) {
+            placeSubtree(mainKey, cx, cy, cluster.direct, 0, Math.PI * 2, r1, 1)
+          }
+          // Place direct main-chat favorites around the main card (staggered between thread spokes).
+          const directFavs = cluster.directFavs
+          if (directFavs.length > 0) {
+            const favRadius = cluster.direct.length > 0 ? Math.max(238, r1 + 32) : 220
+            const phaseOffset = cluster.direct.length > 0 ? (Math.PI / cluster.direct.length) : (-Math.PI / 4)
+            for (let i = 0; i < directFavs.length; i++) {
+              const ang = (-Math.PI / 2) + phaseOffset + (i * (2 * Math.PI)) / directFavs.length
+              positions[`fav:${directFavs[i].id}`] = {
+                x: Math.round(cx + Math.cos(ang) * favRadius),
+                y: Math.round(cy + Math.sin(ang) * favRadius),
+              }
+            }
+          }
         }
       })
 
-      return positions
+      const allKeys = Object.keys(positions)
+      return resolveMagneticLayout(positions, allKeys, { maxIterations: 28 })
+    }
+
+    const MAGNET_GAP = 18
+
+    function getGraphNodeFootprint(key, dotSizeMap = {}) {
+      if (key.startsWith('main:')) return { shape: 'box', hw: 152, hh: 108 }
+      if (key.startsWith('fav:')) return { shape: 'box', hw: 112, hh: 34 }
+      const d = typeof dotSizeMap[key] === 'number' && Number.isFinite(dotSizeMap[key]) ? dotSizeMap[key] : 30
+      const r = d / 2 + 18
+      return { shape: 'circle', r, hw: r, hh: r }
+    }
+
+    /**
+     * One damped step of magnetic same-pole repulsion across all visible graph nodes (edges excluded).
+     * Nodes in `pinnedKeys` stay fixed under the user's pointer while neighbors smoothly glide away.
+     */
+    function stepMagneticRepulsion(positions, activeKeys, { dotSizeMap = {}, pinnedKeys = null, strength = 0.42 } = {}) {
+      if (!positions || !Array.isArray(activeKeys) || activeKeys.length < 2) {
+        return { positions, maxDelta: 0, moved: false }
+      }
+      const pinned = pinnedKeys instanceof Set ? pinnedKeys : new Set()
+      const keys = activeKeys.filter(k => positions[k])
+      const n = keys.length
+      if (n < 2) return { positions, maxDelta: 0, moved: false }
+
+      const footprints = keys.map(k => getGraphNodeFootprint(k, dotSizeMap))
+      const dispX = new Float64Array(n)
+      const dispY = new Float64Array(n)
+
+      for (let i = 0; i < n; i++) {
+        const ki = keys[i]
+        const pi = positions[ki]
+        const fi = footprints[i]
+        const pinI = pinned.has(ki)
+        for (let j = i + 1; j < n; j++) {
+          const kj = keys[j]
+          const pj = positions[kj]
+          const fj = footprints[j]
+          const pinJ = pinned.has(kj)
+          if (pinI && pinJ) continue
+
+          let dx = pj.x - pi.x
+          let dy = pj.y - pi.y
+          if (dx === 0 && dy === 0) {
+            const seedAngle = ((i * 7 + j * 13) % 360) * (Math.PI / 180)
+            dx = Math.cos(seedAngle) * 0.5
+            dy = Math.sin(seedAngle) * 0.5
+          }
+
+          let pushX = 0
+          let pushY = 0
+
+          if (fi.shape === 'circle' && fj.shape === 'circle') {
+            const minDist = fi.r + fj.r + MAGNET_GAP
+            const dist = Math.hypot(dx, dy) || 0.001
+            if (dist < minDist) {
+              const overlap = minDist - dist
+              const mag = overlap * strength
+              pushX = (dx / dist) * mag
+              pushY = (dy / dist) * mag
+            }
+          } else {
+            const reqX = fi.hw + fj.hw + MAGNET_GAP
+            const reqY = fi.hh + fj.hh + MAGNET_GAP
+            const ox = reqX - Math.abs(dx)
+            const oy = reqY - Math.abs(dy)
+            if (ox > 0 && oy > 0) {
+              const sx = dx >= 0 ? 1 : -1
+              const sy = dy >= 0 ? 1 : -1
+              const dist = Math.hypot(dx, dy) || 0.001
+              // Push primarily along minimum-penetration axis plus gentle radial glide like real magnets.
+              if (ox < oy) {
+                pushX = sx * ox * strength
+                pushY = (dy / dist) * Math.min(ox, oy) * strength * 0.22
+              } else {
+                pushY = sy * oy * strength
+                pushX = (dx / dist) * Math.min(ox, oy) * strength * 0.22
+              }
+            }
+          }
+
+          if (pushX === 0 && pushY === 0) continue
+          if (pinI) {
+            dispX[j] += pushX
+            dispY[j] += pushY
+          } else if (pinJ) {
+            dispX[i] -= pushX
+            dispY[i] -= pushY
+          } else {
+            dispX[i] -= pushX * 0.5
+            dispY[i] -= pushY * 0.5
+            dispX[j] += pushX * 0.5
+            dispY[j] += pushY * 0.5
+          }
+        }
+      }
+
+      let maxDelta = 0
+      let moved = false
+      const next = { ...positions }
+      for (let i = 0; i < n; i++) {
+        const stepX = Math.max(-42, Math.min(42, dispX[i]))
+        const stepY = Math.max(-42, Math.min(42, dispY[i]))
+        const mag = Math.hypot(stepX, stepY)
+        if (mag > 0.15) {
+          const k = keys[i]
+          next[k] = { x: positions[k].x + stepX, y: positions[k].y + stepY }
+          if (mag > maxDelta) maxDelta = mag
+          moved = true
+        }
+      }
+      return { positions: moved ? next : positions, maxDelta, moved }
+    }
+
+    function resolveMagneticLayout(positions, activeKeys, { dotSizeMap = {}, maxIterations = 32 } = {}) {
+      let cur = positions
+      for (let iter = 0; iter < maxIterations; iter++) {
+        const res = stepMagneticRepulsion(cur, activeKeys, { dotSizeMap, strength: 0.58 })
+        cur = res.positions
+        if (!res.moved || res.maxDelta < 0.08) break
+      }
+      const rounded = { ...cur }
+      for (const k of activeKeys) {
+        if (rounded[k]) rounded[k] = { x: Math.round(rounded[k].x), y: Math.round(rounded[k].y) }
+      }
+      return rounded
     }
 
     function getLineage(snapshot, threadId) {
@@ -1387,6 +1686,18 @@ window.__ModuleLoader__.load({
         strokeLinecap: 'round',
         'aria-hidden': 'true',
       }, h('path', { d: 'M8 2.25A5.75 5.75 0 1 1 2.25 8' }))
+    }
+
+    function BookmarkIcon({ size = 13 }) {
+      return h('svg', {
+        viewBox: '0 0 16 16',
+        width: size,
+        height: size,
+        fill: 'currentColor',
+        'aria-hidden': 'true',
+      }, h('path', {
+        d: 'M3.5 2.75C3.5 2.05964 4.05964 1.5 4.75 1.5H11.25C11.9404 1.5 12.5 2.05964 12.5 2.75V13.65C12.5 14.236 11.841 14.581 11.358 14.248L8.284 12.126C8.113 12.008 7.887 12.008 7.716 12.126L4.642 14.248C4.159 14.581 3.5 14.236 3.5 13.65V2.75Z',
+      }))
     }
 
     /* Crisp rotating ring of evenly spaced dots around an actively-answering Thread */
@@ -2439,24 +2750,59 @@ window.__ModuleLoader__.load({
       mains,
       sessionsById,
       threadsStore,
+      favoritesStore,
       threadsSnap,
       threadsByRoot,
-      threadedMainIds,
+      workspaceFavs,
       storage,
       onJumpFromGraph,
+      onJumpToFavoriteFromGraph,
       onOpenMainSession,
       t,
     }) {
-      /* Restore persisted per-workspace graph state (positions, pan/zoom view, collapsed roots) */
+      /* Restore persisted per-workspace graph state (positions, pan/zoom view, collapsed roots, showFavorites) */
       const savedInit = useMemo(() => readGraphWorkspaceState(storage, workspaceKey), [storage, workspaceKey])
       const [collapsedRoots, setCollapsedRoots] = useState(() => new Set(savedInit.collapsedRoots))
+      const [showFavorites, setShowFavorites] = useState(() => savedInit.showFavorites !== false)
+
+      const favsByRoot = useMemo(() => {
+        const map = new Map()
+        for (const fav of workspaceFavs) {
+          let list = map.get(fav.rootSessionId)
+          if (!list) {
+            list = []
+            map.set(fav.rootSessionId, list)
+          }
+          list.push(fav)
+        }
+        return map
+      }, [workspaceFavs])
+
+      const favsByParentKey = useMemo(() => {
+        const map = new Map()
+        for (const fav of workspaceFavs) {
+          let list = map.get(fav.parentKey)
+          if (!list) {
+            list = []
+            map.set(fav.parentKey, list)
+          }
+          list.push(fav)
+        }
+        return map
+      }, [workspaceFavs])
+
+      const expandableMainIds = useMemo(
+        () => mains.filter(m => (threadsByRoot.get(m.id)?.length || 0) > 0 || (showFavorites && (favsByRoot.get(m.id)?.length || 0) > 0)).map(m => m.id),
+        [mains, threadsByRoot, favsByRoot, showFavorites],
+      )
+
       const expandedRoots = useMemo(() => {
         const set = new Set()
-        for (const id of threadedMainIds) {
+        for (const id of expandableMainIds) {
           if (!collapsedRoots.has(id)) set.add(id)
         }
         return set
-      }, [threadedMainIds, collapsedRoots])
+      }, [expandableMainIds, collapsedRoots])
 
       /* Single linear onResume refresh: discover side threads + fetch fresh main/thread summaries (never self-cancels) */
       const rootRef = useRef(null)
@@ -2482,6 +2828,7 @@ window.__ModuleLoader__.load({
         void (async () => {
           try {
             try { threadsStore?.reloadFromStorage?.() } catch {}
+            try { favoritesStore?.reloadFromStorage?.() } catch {}
             try { void ctx?.get?.('sessions')?.refresh?.() } catch {}
             try {
               const disc = await postJson(API_DISCOVER_PATH, {})
@@ -2517,7 +2864,7 @@ window.__ModuleLoader__.load({
             }
           }
         })()
-      }, [ctx, threadsStore, storage])
+      }, [ctx, threadsStore, favoritesStore, storage])
 
       const mainsSig = useMemo(() => mains.map(m => m.id).join(','), [mains])
       const threadsSig = useMemo(() => {
@@ -2565,20 +2912,21 @@ window.__ModuleLoader__.load({
         }
       }, [handleResumeRefresh])
 
-      /* Node positions: synchronously seed initial layout merged with saved positions on mount */
+      /* Node positions: synchronously seed initial layout (mains + threads + favorites) merged with saved positions */
       const [positions, setPositions] = useState(() => {
-        const initialExpanded = new Set(threadedMainIds.filter(id => !savedInit.collapsedRoots.includes(id)))
-        const ideal = computeInitialGraphLayout(mains, threadsSnap, initialExpanded)
+        const initShowFav = savedInit.showFavorites !== false
+        const initialExpanded = new Set(expandableMainIds.filter(id => !savedInit.collapsedRoots.includes(id)))
+        const ideal = computeInitialGraphLayout(mains, threadsSnap, initialExpanded, workspaceFavs, initShowFav)
         return { ...ideal, ...(savedInit.positions || {}) }
       })
       useEffect(() => {
-        const ideal = computeInitialGraphLayout(mains, threadsSnap, expandedRoots)
+        const ideal = computeInitialGraphLayout(mains, threadsSnap, expandedRoots, workspaceFavs, showFavorites)
+        const favById = new Map(workspaceFavs.map(f => [f.id, f]))
         setPositions((prev) => {
           const next = { ...prev }
           let changed = false
           for (const [key, pt] of Object.entries(ideal)) {
             if (!next[key]) {
-              // If a thread just expanded under an already-dragged main card, offset relative to main card.
               if (key.startsWith('thread:')) {
                 const thrId = key.slice(7)
                 const thr = threadsSnap.byId.get(thrId)
@@ -2591,6 +2939,17 @@ window.__ModuleLoader__.load({
                   changed = true
                   continue
                 }
+              } else if (key.startsWith('fav:')) {
+                const fav = favById.get(key.slice(4))
+                const pKey = fav?.parentKey
+                if (pKey && prev[pKey] && ideal[pKey]) {
+                  next[key] = {
+                    x: Math.round(pt.x + (prev[pKey].x - ideal[pKey].x)),
+                    y: Math.round(pt.y + (prev[pKey].y - ideal[pKey].y)),
+                  }
+                  changed = true
+                  continue
+                }
               }
               next[key] = pt
               changed = true
@@ -2598,7 +2957,7 @@ window.__ModuleLoader__.load({
           }
           return changed ? next : prev
         })
-      }, [mains, threadsSnap, expandedRoots])
+      }, [mains, threadsSnap, expandedRoots, workspaceFavs, showFavorites])
 
       /* Build visible thread list & edges */
       const visibleThreads = useMemo(() => {
@@ -2627,14 +2986,57 @@ window.__ModuleLoader__.load({
         return list
       }, [visibleThreads])
 
+      const visibleFavs = useMemo(() => {
+        if (!showFavorites) return []
+        const out = []
+        for (const main of mains) {
+          if (!expandedRoots.has(main.id)) continue
+          const list = favsByRoot.get(main.id) || []
+          for (const fav of list) out.push(fav)
+        }
+        return out
+      }, [showFavorites, mains, favsByRoot, expandedRoots])
+
+      const favEdges = useMemo(() => {
+        return visibleFavs.map(fav => ({
+          id: `favEdge:${fav.parentKey}->fav:${fav.id}`,
+          fromKey: fav.parentKey,
+          toKey: `fav:${fav.id}`,
+          fav,
+          color: FAV_ACCENT,
+        }))
+      }, [visibleFavs])
+
+      /* Active visible node keys & live dynamic dot sizes for magnetic repulsion */
+      const activeNodeKeys = useMemo(() => [
+        ...mains.map(m => `main:${m.id}`),
+        ...visibleThreads.map(thr => `thread:${thr.id}`),
+        ...visibleFavs.map(fav => `fav:${fav.id}`),
+      ], [mains, visibleThreads, visibleFavs])
+
+      const activeDotSizeMap = useMemo(() => {
+        const map = {}
+        for (const thr of visibleThreads) {
+          const st = summaries.threads[thr.threadSessionId]
+          map[`thread:${thr.id}`] = computeGraphDotSize(st?.replyCount || 0, st?.charCount || 0)
+        }
+        return map
+      }, [visibleThreads, summaries.threads])
+
+      const activeKeysRef = useRef(activeNodeKeys)
+      const activeDotSizeMapRef = useRef(activeDotSizeMap)
+      const draggingPinnedRef = useRef(null)
+      activeKeysRef.current = activeNodeKeys
+      activeDotSizeMapRef.current = activeDotSizeMap
+
       /* Pan & Zoom viewport state (restored from localStorage if saved) */
       const [view, setView] = useState(() => savedInit.view || { x: 320, y: 240, scale: 1 })
       const [panning, setPanning] = useState(false)
       const didInitialFitRef = useRef(Boolean(savedInit.view))
-      const latestStateRef = useRef({ positions, view, collapsedRoots })
-      latestStateRef.current = { positions, view, collapsedRoots }
+      const latestStateRef = useRef({ positions, view, collapsedRoots, showFavorites })
+      latestStateRef.current = { positions, view, collapsedRoots, showFavorites }
 
-      /* Debounced persistence to localStorage + flush on unmount so drag/pan/zoom/collapse always survive */
+      /* Debounced persistence to localStorage + flush on unmount so drag/pan/zoom/collapse/showFavorites always survive */
       const dirtyRef = useRef(false)
       const saveTimerRef = useRef(null)
       const flushGraphState = useCallback(() => {
@@ -2649,6 +3051,7 @@ window.__ModuleLoader__.load({
           positions: cur.positions,
           view: cur.view,
           collapsedRoots: Array.from(cur.collapsedRoots),
+          showFavorites: cur.showFavorites,
         })
       }, [storage, workspaceKey])
 
@@ -2663,6 +3066,69 @@ window.__ModuleLoader__.load({
 
       useEffect(() => () => { flushGraphState() }, [flushGraphState])
 
+      /* Smooth damped rAF magnetic glide (sleeps at 0% CPU once all nodes are comfortably separated) */
+      const magnetRafRef = useRef(null)
+      const stopMagneticGlide = useCallback(() => {
+        if (magnetRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(magnetRafRef.current)
+          magnetRafRef.current = null
+        }
+      }, [])
+
+      const triggerMagneticGlide = useCallback((persistOnSettle = true) => {
+        stopMagneticGlide()
+        if (typeof requestAnimationFrame !== 'function') {
+          const settled = resolveMagneticLayout(latestStateRef.current.positions, activeKeysRef.current, {
+            dotSizeMap: activeDotSizeMapRef.current,
+          })
+          latestStateRef.current.positions = settled
+          setPositions(settled)
+          if (persistOnSettle) scheduleSaveGraphState()
+          return
+        }
+        let frames = 0
+        let anyMoved = false
+        const tick = () => {
+          frames += 1
+          const pinned = draggingPinnedRef.current
+          const res = stepMagneticRepulsion(latestStateRef.current.positions, activeKeysRef.current, {
+            dotSizeMap: activeDotSizeMapRef.current,
+            pinnedKeys: pinned,
+            strength: 0.34,
+          })
+          if (res.moved) {
+            anyMoved = true
+            latestStateRef.current.positions = res.positions
+            setPositions(res.positions)
+          }
+          if (res.moved && res.maxDelta >= 0.45 && frames < 52) {
+            magnetRafRef.current = requestAnimationFrame(tick)
+          } else {
+            magnetRafRef.current = null
+            if (anyMoved) {
+              const rounded = { ...latestStateRef.current.positions }
+              for (const k of activeKeysRef.current) {
+                if (rounded[k]) rounded[k] = { x: Math.round(rounded[k].x), y: Math.round(rounded[k].y) }
+              }
+              latestStateRef.current.positions = rounded
+              setPositions(rounded)
+              if (persistOnSettle) scheduleSaveGraphState()
+            }
+          }
+        }
+        magnetRafRef.current = requestAnimationFrame(tick)
+      }, [stopMagneticGlide, scheduleSaveGraphState])
+
+      useEffect(() => () => { stopMagneticGlide() }, [stopMagneticGlide])
+
+      /* Re-run magnetic separation whenever visible nodes expand, favorites toggle, or dynamic dot sizes change */
+      const activeNodeSig = useMemo(() => activeNodeKeys.join(','), [activeNodeKeys])
+      useEffect(() => {
+        if (activeNodeKeys.length < 2 || draggingPinnedRef.current) return
+        const timer = setTimeout(() => { triggerMagneticGlide(false) }, 30)
+        return () => clearTimeout(timer)
+      }, [activeNodeSig, activeDotSizeMap, triggerMagneticGlide])
+
       const fitToView = useCallback((customPositions) => {
         const el = rootRef.current
         if (!el) return
@@ -2672,14 +3138,15 @@ window.__ModuleLoader__.load({
         const activeKeys = [
           ...mains.map(m => `main:${m.id}`),
           ...visibleThreads.map(thr => `thread:${thr.id}`),
+          ...visibleFavs.map(fav => `fav:${fav.id}`),
         ]
         if (activeKeys.length === 0) return
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
         for (const k of activeKeys) {
           const pt = posMap[k]
           if (!pt) continue
-          const padX = k.startsWith('main:') ? 164 : 34
-          const padY = k.startsWith('main:') ? 120 : 34
+          const padX = k.startsWith('main:') ? 164 : (k.startsWith('fav:') ? 120 : 34)
+          const padY = k.startsWith('main:') ? 120 : (k.startsWith('fav:') ? 40 : 34)
           minX = Math.min(minX, pt.x - padX)
           maxX = Math.max(maxX, pt.x + padX)
           minY = Math.min(minY, pt.y - padY)
@@ -2700,7 +3167,7 @@ window.__ModuleLoader__.load({
         setView(nextView)
         latestStateRef.current.view = nextView
         scheduleSaveGraphState()
-      }, [mains, visibleThreads, positions, scheduleSaveGraphState])
+      }, [mains, visibleThreads, visibleFavs, positions, scheduleSaveGraphState])
 
       useEffect(() => {
         if (didInitialFitRef.current || mains.length === 0) return
@@ -2712,6 +3179,7 @@ window.__ModuleLoader__.load({
 
       /* Hover focus lineage (dots) + interactive fade-in/fade-out edge preview card (all 3 edge types) */
       const [hoveredThread, setHoveredThread] = useState(null)
+      const [hoveredFav, setHoveredFav] = useState(null)
       const [hoveredEdge, setHoveredEdge] = useState(null)
       const [edgeTipVisible, setEdgeTipVisible] = useState(false)
       const edgeCloseTimerRef = useRef(null)
@@ -2774,11 +3242,19 @@ window.__ModuleLoader__.load({
           for (const node of chain) set.add(`thread:${node.id}`)
           return set
         }
+        if (hoveredFav) {
+          const set = new Set([`fav:${hoveredFav.id}`, `main:${hoveredFav.rootSessionId}`])
+          if (hoveredFav.parentThread) {
+            const chain = getLineage(threadsSnap, hoveredFav.parentThread.id)
+            for (const node of chain) set.add(`thread:${node.id}`)
+          }
+          return set
+        }
         if (hoveredEdge) {
           return new Set([hoveredEdge.fromKey, hoveredEdge.toKey])
         }
         return null
-      }, [hoveredThread, hoveredEdge, threadsSnap])
+      }, [hoveredThread, hoveredFav, hoveredEdge, threadsSnap])
 
       /* Background pan */
       const handleCanvasPointerDown = useCallback((event) => {
@@ -2851,12 +3327,16 @@ window.__ModuleLoader__.load({
           if (positions[k]) originPositions[k] = { ...positions[k] }
         }
         let moved = false
+        const pinnedSet = new Set([nodeKey, ...followerKeys])
         const onMove = (e) => {
           const rawDx = e.clientX - startX
           const rawDy = e.clientY - startY
           if (!moved && Math.hypot(rawDx, rawDy) >= 5) {
             moved = true
+            draggingPinnedRef.current = pinnedSet
+            stopMagneticGlide()
             setHoveredThread(null)
+            setHoveredFav(null)
           }
           if (!moved) return
           const dx = rawDx / scale
@@ -2866,17 +3346,25 @@ window.__ModuleLoader__.load({
             for (const [k, orig] of Object.entries(originPositions)) {
               next[k] = { x: Math.round(orig.x + dx), y: Math.round(orig.y + dy) }
             }
-            latestStateRef.current.positions = next
-            return next
+            // Live magnetic repulsion: push non-dragged neighbors gently aside while dragged node stays locked to pointer.
+            const repelled = stepMagneticRepulsion(next, activeKeysRef.current, {
+              dotSizeMap: activeDotSizeMapRef.current,
+              pinnedKeys: pinnedSet,
+              strength: 0.36,
+            })
+            latestStateRef.current.positions = repelled.positions
+            return repelled.positions
           })
         }
         const onUp = () => {
+          draggingPinnedRef.current = null
           window.removeEventListener('pointermove', onMove)
           window.removeEventListener('pointerup', onUp)
           window.removeEventListener('pointercancel', onUp)
           if (moved) {
             dirtyRef.current = true
             flushGraphState()
+            triggerMagneticGlide(true)
           } else if (typeof onClickIfStatic === 'function') {
             onClickIfStatic()
           }
@@ -2884,13 +3372,14 @@ window.__ModuleLoader__.load({
         window.addEventListener('pointermove', onMove)
         window.addEventListener('pointerup', onUp)
         window.addEventListener('pointercancel', onUp)
-      }, [view.scale, positions, flushGraphState])
+      }, [view.scale, positions, flushGraphState, stopMagneticGlide, triggerMagneticGlide])
 
-      const allExpanded = threadedMainIds.length > 0 && threadedMainIds.every(id => expandedRoots.has(id))
+      const allExpanded = expandableMainIds.length > 0 && expandableMainIds.every(id => expandedRoots.has(id))
       const handleToggleExpandAll = useCallback(() => {
         setHoveredThread(null)
+        setHoveredFav(null)
         if (allExpanded) {
-          const nextCollapsed = new Set(threadedMainIds)
+          const nextCollapsed = new Set(expandableMainIds)
           setCollapsedRoots(nextCollapsed)
           latestStateRef.current.collapsedRoots = nextCollapsed
           scheduleSaveGraphState()
@@ -2898,7 +3387,7 @@ window.__ModuleLoader__.load({
           const nextCollapsed = new Set()
           setCollapsedRoots(nextCollapsed)
           latestStateRef.current.collapsedRoots = nextCollapsed
-          const fresh = computeInitialGraphLayout(mains, threadsSnap, new Set(threadedMainIds))
+          const fresh = computeInitialGraphLayout(mains, threadsSnap, new Set(expandableMainIds), workspaceFavs, showFavorites)
           setPositions((prev) => {
             const merged = { ...fresh, ...prev }
             latestStateRef.current.positions = merged
@@ -2906,10 +3395,21 @@ window.__ModuleLoader__.load({
           })
           scheduleSaveGraphState()
         }
-      }, [allExpanded, threadedMainIds, mains, threadsSnap, scheduleSaveGraphState])
+      }, [allExpanded, expandableMainIds, mains, threadsSnap, workspaceFavs, showFavorites, scheduleSaveGraphState])
+
+      const handleToggleShowFavorites = useCallback(() => {
+        setHoveredFav(null)
+        setShowFavorites((prev) => {
+          const next = !prev
+          latestStateRef.current.showFavorites = next
+          return next
+        })
+        scheduleSaveGraphState()
+      }, [scheduleSaveGraphState])
 
       const handleToggleMainCard = useCallback((mainId) => {
         setHoveredThread(null)
+        setHoveredFav(null)
         setCollapsedRoots((prev) => {
           const next = new Set(prev)
           if (next.has(mainId)) next.delete(mainId)
@@ -2922,11 +3422,12 @@ window.__ModuleLoader__.load({
 
       const handleResetLayout = useCallback(() => {
         setHoveredThread(null)
-        const fresh = computeInitialGraphLayout(mains, threadsSnap, expandedRoots)
+        setHoveredFav(null)
+        const fresh = computeInitialGraphLayout(mains, threadsSnap, expandedRoots, workspaceFavs, showFavorites)
         setPositions(fresh)
         latestStateRef.current.positions = fresh
         fitToView(fresh)
-      }, [mains, threadsSnap, expandedRoots, fitToView])
+      }, [mains, threadsSnap, expandedRoots, workspaceFavs, showFavorites, fitToView])
 
       const handleStepZoom = useCallback((factor) => {
         const rootEl = rootRef.current
@@ -3067,8 +3568,22 @@ window.__ModuleLoader__.load({
         onWheel: handleWheel,
       },
         h('div', { className: 'dsh-thr-graph-toolbar', 'data-graph-interactive': 'true' },
-          h('span', { className: 'dsh-thr-graph-stat' }, t('graph.stats', { m: mains.length, n: totalWorkspaceThreads })),
-          threadedMainIds.length > 0
+          h('span', { className: 'dsh-thr-graph-stat' },
+            workspaceFavs.length > 0
+              ? t('graph.statsWithFav', { m: mains.length, n: totalWorkspaceThreads, f: workspaceFavs.length })
+              : t('graph.stats', { m: mains.length, n: totalWorkspaceThreads }),
+          ),
+          workspaceFavs.length > 0
+            ? h('button', {
+                type: 'button',
+                className: 'dsh-thr-graph-btn',
+                'data-fav-active': showFavorites ? 'true' : undefined,
+                'aria-pressed': showFavorites,
+                title: t('graph.favToggleTitle'),
+                onClick: handleToggleShowFavorites,
+              }, h(BookmarkIcon, { size: 12 }), t('graph.favToggle'))
+            : null,
+          expandableMainIds.length > 0
             ? h('button', {
                 type: 'button',
                 className: 'dsh-thr-graph-btn',
@@ -3239,21 +3754,87 @@ window.__ModuleLoader__.load({
                     }),
                   )
                 }),
+                favEdges.map((edge, idx) => {
+                  const p1 = positions[edge.fromKey]
+                  const p2 = positions[edge.toKey]
+                  if (!p1 || !p2) return null
+                  const mx = (p1.x + p2.x) / 2
+                  const my = (p1.y + p2.y) / 2
+                  const dx = p2.x - p1.x
+                  const dy = p2.y - p1.y
+                  const cx = mx - dy * 0.11
+                  const cy = my + dx * 0.11
+                  const d = `M ${p1.x} ${p1.y} Q ${cx} ${cy} ${p2.x} ${p2.y}`
+                  const midX = 0.25 * p1.x + 0.5 * cx + 0.25 * p2.x
+                  const midY = 0.25 * p1.y + 0.5 * cy + 0.25 * p2.y
+                  const isEdgeHi = hoveredEdge?.id === edge.id
+                  const isHi = isEdgeHi || (highlightedKeys ? (highlightedKeys.has(edge.fromKey) && highlightedKeys.has(edge.toKey)) : false)
+                  const isDim = highlightedKeys ? !isHi : false
+                  const fav = edge.fav
+                  const fromLabel = fav.parentThread ? fav.parentThread.label : t('panel.main')
+                  const pulseBegin = `-${((idx * 0.63) % 2.9).toFixed(2)}s`
+                  return h(React.Fragment, { key: edge.id },
+                    h('path', {
+                      className: 'dsh-thr-graph-edge-base',
+                      d,
+                      stroke: FAV_ACCENT,
+                      'data-highlighted': isHi ? 'true' : undefined,
+                      'data-dimmed': isDim ? 'true' : undefined,
+                    }),
+                    h('path', {
+                      className: 'dsh-thr-graph-edge',
+                      d,
+                      stroke: FAV_ACCENT,
+                      'data-highlighted': isHi ? 'true' : undefined,
+                      'data-dimmed': isDim ? 'true' : undefined,
+                    }),
+                    !isDim ? h('circle', {
+                      r: isHi ? 3.1 : 2.2,
+                      fill: FAV_ACCENT,
+                      opacity: isHi ? 0.96 : 0.72,
+                    },
+                      h('animateMotion', { dur: isHi ? '1.7s' : '3.1s', begin: pulseBegin, repeatCount: 'indefinite', path: d }),
+                    ) : null,
+                    h('path', {
+                      className: 'dsh-thr-graph-edge-hit',
+                      d,
+                      'data-graph-interactive': 'true',
+                      onMouseEnter: () => openEdgePreview({
+                        id: edge.id,
+                        fromKey: edge.fromKey,
+                        toKey: edge.toKey,
+                        color: FAV_ACCENT,
+                        badge: `${fromLabel} › ★`,
+                        subtitle: t('graph.edgeFavTitle'),
+                        question: fav.userPrompt || '',
+                        answer: fav.snippet || '',
+                      }, midX, midY),
+                      onMouseLeave: scheduleCloseEdgePreview,
+                    }),
+                  )
+                }),
               ),
               mains.map((main) => {
                 const key = `main:${main.id}`
                 const pt = positions[key]
                 if (!pt) return null
                 const rootThreads = threadsByRoot.get(main.id) || []
+                const rootFavs = showFavorites ? (favsByRoot.get(main.id) || []) : []
                 const count = rootThreads.length
-                const expanded = expandedRoots.has(main.id) && count > 0
+                const favCount = rootFavs.length
+                const hasChildren = count > 0 || favCount > 0
+                const expanded = expandedRoots.has(main.id) && hasChildren
                 const sum = summaries.mains[main.id]
                 const firstPromptText = sum?.firstPrompt ? cleanSnippet(sum.firstPrompt, 140) : ''
                 const firstReplyText = sum?.firstReply ? cleanSnippet(sum.firstReply, 420) : ''
                 const isHi = highlightedKeys ? highlightedKeys.has(key) : false
                 const isDim = highlightedKeys ? !isHi : false
-                const hiAccent = isHi && hoveredThread ? resolveThreadPalette(hoveredThread.thread).bright : undefined
-                const followerKeys = expanded ? rootThreads.map(thr => `thread:${thr.id}`) : []
+                const hiAccent = isHi
+                  ? (hoveredThread ? resolveThreadPalette(hoveredThread.thread).bright : (hoveredFav ? FAV_ACCENT : undefined))
+                  : undefined
+                const followerKeys = expanded
+                  ? [...rootThreads.map(thr => `thread:${thr.id}`), ...rootFavs.map(f => `fav:${f.id}`)]
+                  : []
                 return h('div', {
                   key,
                   className: 'dsh-thr-gcard',
@@ -3267,7 +3848,7 @@ window.__ModuleLoader__.load({
                     top: `${pt.y}px`,
                     ...(hiAccent ? { '--dsh-thr-gcard-accent': hiAccent } : {}),
                   },
-                  onPointerDown: e => startNodeDrag(key, followerKeys, () => { if (count > 0) handleToggleMainCard(main.id) }, e),
+                  onPointerDown: e => startNodeDrag(key, followerKeys, () => { if (hasChildren) handleToggleMainCard(main.id) }, e),
                 },
                   h('div', { className: 'dsh-thr-gcard-head' },
                     h('span', { className: 'dsh-thr-gcard-title', title: main.title }, main.title),
@@ -3294,6 +3875,12 @@ window.__ModuleLoader__.load({
                     h('span', { className: 'dsh-thr-gcard-pill', 'data-has': count > 0 ? 'true' : undefined },
                       count > 0 ? `${expanded ? '▾' : '▸'} ${t('graph.threadCount', { n: count })}` : t('graph.noThreads'),
                     ),
+                    favCount > 0
+                      ? h('span', { className: 'dsh-thr-gcard-fav-pill' },
+                          h(BookmarkIcon, { size: 10 }),
+                          t('graph.favCount', { n: favCount }),
+                        )
+                      : null,
                   ),
                 )
               }),
@@ -3329,10 +3916,13 @@ window.__ModuleLoader__.load({
                   style: { left: `${pt.x}px`, top: `${pt.y}px`, '--dot-color': pal.bright },
                   onMouseEnter: handleHoverEnter,
                   onMouseLeave: () => setHoveredThread(prev => (prev?.thread?.id === thr.id ? null : prev)),
-                  onPointerDown: e => startNodeDrag(key, [], () => {
-                    setHoveredThread(null)
-                    onJumpFromGraph(thr)
-                  }, e),
+                  onPointerDown: e => {
+                    const attachedFavKeys = showFavorites ? (favsByParentKey.get(key) || []).map(f => `fav:${f.id}`) : []
+                    startNodeDrag(key, attachedFavKeys, () => {
+                      setHoveredThread(null)
+                      onJumpFromGraph(thr)
+                    }, e)
+                  },
                 },
                   h('div', { className: 'dsh-thr-gdot-shell' },
                     isRunning
@@ -3351,6 +3941,38 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'dsh-thr-gdot-label' }, thr.label),
                 )
               }),
+              visibleFavs.map((fav) => {
+                const key = `fav:${fav.id}`
+                const pt = positions[key]
+                if (!pt) return null
+                const isHi = highlightedKeys ? highlightedKeys.has(key) : false
+                const isDim = highlightedKeys ? !isHi : false
+                const line1 = fav.snippet || t('graph.favFallback')
+                const line2 = fav.userPrompt || ''
+                return h('div', {
+                  key,
+                  className: 'dsh-thr-gfav',
+                  'data-graph-interactive': 'true',
+                  'data-highlighted': isHi ? 'true' : undefined,
+                  'data-dimmed': isDim ? 'true' : undefined,
+                  title: [line1, line2, t('graph.favCardHint')].filter(Boolean).join('\n'),
+                  style: { left: `${pt.x}px`, top: `${pt.y}px` },
+                  onMouseEnter: () => setHoveredFav(fav),
+                  onMouseLeave: () => setHoveredFav(prev => (prev?.id === fav.id ? null : prev)),
+                  onPointerDown: e => startNodeDrag(key, [], () => {
+                    setHoveredFav(null)
+                    onJumpToFavoriteFromGraph(fav)
+                  }, e),
+                },
+                  h('div', { className: 'dsh-thr-gfav-line1' },
+                    h('span', { className: 'dsh-thr-gfav-icon' }, h(BookmarkIcon, { size: 13 })),
+                    h('span', { className: 'dsh-thr-gfav-snippet' }, line1),
+                  ),
+                  line2
+                    ? h('div', { className: 'dsh-thr-gfav-prompt' }, line2)
+                    : null,
+                )
+              }),
             ),
         h('div', { className: 'dsh-thr-graph-hint' }, t('graph.dragHint')),
         tipNode,
@@ -3365,15 +3987,18 @@ window.__ModuleLoader__.load({
       useWorkspaces,
       useSessions,
       threadsStore,
+      favoritesStore,
       storage,
       graphTracker,
       onJumpFromGraph,
+      onJumpToFavoriteFromGraph,
       onOpenMainSession,
       t,
     }) {
       const workspacesSnap = useWorkspaces ? useWorkspaces(s => s) : null
       const sessionsSnap = useSessions ? useSessions(s => s) : null
       const threadsSnap = useObservable(threadsStore)
+      const favItems = useObservable(favoritesStore)
 
       const currentRootSessionId = useMemo(() => {
         if (!sessionId) return null
@@ -3409,9 +4034,9 @@ window.__ModuleLoader__.load({
         return map
       }, [mains, threadsSnap.items])
 
-      const threadedMainIds = useMemo(
-        () => mains.filter(m => (threadsByRoot.get(m.id)?.length || 0) > 0).map(m => m.id),
-        [mains, threadsByRoot],
+      const workspaceFavs = useMemo(
+        () => attachWorkspaceFavorites(favItems, mains, threadsSnap),
+        [favItems, mains, threadsSnap],
       )
 
       /* Track whether Graph tab is currently visible so cross-workspace sidebar clicks can land cleanly on Chat */
@@ -3435,11 +4060,13 @@ window.__ModuleLoader__.load({
         mains,
         sessionsById: sessionsSnap?.byId,
         threadsStore,
+        favoritesStore,
         threadsSnap,
         threadsByRoot,
-        threadedMainIds,
+        workspaceFavs,
         storage,
         onJumpFromGraph,
+        onJumpToFavoriteFromGraph,
         onOpenMainSession,
         t,
       })
@@ -3819,6 +4446,7 @@ window.__ModuleLoader__.load({
       apply(ctx) {
       const storage = typeof window !== 'undefined' ? window.localStorage : null
       const threadsStore = createThreadsStore(storage)
+      const favoritesStore = createFavoritesMirrorStore(storage)
       const openPanelsStore = createOpenPanelsStore(storage)
       const creatingStore = createSimpleStore(new Set())
       const toastStore = createSimpleStore(null)
@@ -3867,6 +4495,7 @@ window.__ModuleLoader__.load({
         const onStorage = (event) => {
           if (event.key === STORAGE_KEY) threadsStore.reloadFromStorage()
           else if (event.key === OPEN_PANELS_KEY) openPanelsStore.reloadFromStorage()
+          else if (event.key === FAVORITES_STORAGE_KEY) favoritesStore.reloadFromStorage()
         }
         window.addEventListener('storage', onStorage)
         return () => {
@@ -4098,12 +4727,14 @@ window.__ModuleLoader__.load({
         cleanupJumpHighlight = scrollAndHighlightAnchor(replyEl, palette.bright)
       }
 
-      const handleJumpToReplyInPlace = async (targetThread, containerPanelId) => {
+      const handleJumpToReplyInPlace = async (targetThread, containerPanelId, { independent = false } = {}) => {
         if (!targetThread) return
-        const myToken = ++activeJumpToken
-        const isCancelled = () => myToken !== activeJumpToken
-        cleanupJumpHighlight?.()
-        cleanupJumpHighlight = null
+        const myToken = independent ? activeJumpToken : ++activeJumpToken
+        const isCancelled = () => (!independent && myToken !== activeJumpToken)
+        if (!independent) {
+          cleanupJumpHighlight?.()
+          cleanupJumpHighlight = null
+        }
 
         const parentSessionId = targetThread.parentSessionId
         const anchorMessageId = targetThread.anchorMessageId
@@ -4168,10 +4799,11 @@ window.__ModuleLoader__.load({
 
         const tailRow = markerEl.closest('[data-chat-flow-kind="turn-tail"]') || markerEl.closest('[data-turn-tail]') || markerEl
         const replyEl = findAssistantReplyElement(tailRow, targetThread.anchorTurn) || tailRow
-        cleanupJumpHighlight = scrollAndHighlightAnchor(tailRow, palette.bright, {
+        const disposeHl = scrollAndHighlightAnchor(tailRow, palette.bright, {
           alignTo: 'bottom',
           extraHighlightEls: replyEl !== tailRow ? [replyEl] : [],
         })
+        if (!independent) cleanupJumpHighlight = disposeHl
       }
 
       /* Graph tab dot click only: switch to Main Chat on the left, open ONLY clicked targetThread on the right,
@@ -4193,6 +4825,50 @@ window.__ModuleLoader__.load({
         await sleep(80)
         // Highlight the root anchor AI reply in Main with the clicked thread's bright color.
         void handleJumpToReplyInPlace({ ...rootAnchorThread, customColor: targetColor }, null)
+      }
+
+      /* Option A jump from Graph Favorite card: Main favorite scrolls Main; Thread favorite opens Main | Thread and scrolls inside the Thread panel */
+      const handleJumpToFavoriteFromGraph = async (fav) => {
+        if (!fav) return
+        const snap = threadsStore.getSnapshot()
+        const currentMain = ctx.get('uiSession')?.adapter?.current?.getSnapshot?.()?.key
+        const targetRootId = fav.rootSessionId || fav.sessionId
+        if (currentMain !== targetRootId) {
+          ctx.get('uiWorkspace')?.openSession?.(targetRootId)
+          await sleep(60)
+        }
+        switchMainToChatTab()
+        await nextAnimationFrame()
+        if (fav.parentKind === 'thread' && fav.parentThread) {
+          const targetThread = fav.parentThread
+          const lineage = getLineage(snap, targetThread.id)
+          const rootAnchorThread = lineage.length > 0 ? lineage[0] : targetThread
+          openPanelsStore.openChain(targetRootId, [targetThread.id])
+          await sleep(90)
+          // Highlight root anchor in Main (left) AND scroll+highlight exact bookmarked AI reply inside Thread panel (right).
+          void handleJumpToReplyInPlace({ ...rootAnchorThread, customColor: resolveThreadPalette(targetThread).bright }, null, { independent: true })
+          void handleJumpToReplyInPlace({
+            parentSessionId: targetThread.threadSessionId,
+            anchorMessageId: fav.messageId,
+            anchorSeq: fav.turnStartSeq ?? fav.messageSeq,
+            anchorTurn: fav.turn,
+            colorIndex: targetThread.colorIndex,
+            customColor: FAV_ACCENT,
+          }, targetThread.id, { independent: true })
+        } else {
+          const foundMain = findMainPanelContainer()
+          if (foundMain?.mainPanel && typeof foundMain.mainPanel.scrollTo === 'function') {
+            foundMain.mainPanel.scrollTo({ left: 0, behavior: 'smooth' })
+          }
+          void handleJumpToReplyInPlace({
+            parentSessionId: fav.sessionId,
+            anchorMessageId: fav.messageId,
+            anchorSeq: fav.turnStartSeq ?? fav.messageSeq,
+            anchorTurn: fav.turn,
+            colorIndex: 2,
+            customColor: FAV_ACCENT,
+          }, null)
+        }
       }
 
       const handleOpenMainSession = (mainSessionId) => {
@@ -4314,9 +4990,11 @@ window.__ModuleLoader__.load({
             ctx,
             sessionId,
             threadsStore,
+            favoritesStore,
             storage,
             graphTracker,
             onJumpFromGraph: handleJumpFromGraph,
+            onJumpToFavoriteFromGraph: handleJumpToFavoriteFromGraph,
             onOpenMainSession: handleOpenMainSession,
           }),
         }, ThreadGraphView))
@@ -4353,8 +5031,12 @@ window.__ModuleLoader__.load({
         computeGraphDotSize,
         selectWorkspaceMainSessions,
         computeInitialGraphLayout,
+        stepMagneticRepulsion,
+        resolveMagneticLayout,
         readGraphWorkspaceState,
         writeGraphWorkspaceState,
+        readFavoritesFromStorage,
+        attachWorkspaceFavorites,
         STORAGE_KEY,
         OPEN_PANELS_KEY,
         makeAnchorKey,

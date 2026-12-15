@@ -543,6 +543,34 @@ test('graph helpers: workspace filtering excludes archived/side/subagent and kee
   assert.equal(collapsedPos['thread:thr-1-1'], undefined)
 })
 
+test('graph magnetic repulsion: separates overlapping cards/dots/favs to zero overlap and keeps pinned dragged node fixed', () => {
+  const { stepMagneticRepulsion, resolveMagneticLayout } = loadClientInternals()
+
+  // 1. Overlapping main card, thread dot, and favorite card at identical origin resolve cleanly apart
+  const initial = {
+    'main:m1': { x: 0, y: 0 },
+    'thread:t1': { x: 10, y: 5 },
+    'fav:f1': { x: -5, y: 8 },
+  }
+  const keys = ['main:m1', 'thread:t1', 'fav:f1']
+  const settled = resolveMagneticLayout(initial, keys, { dotSizeMap: { 'thread:t1': 44 }, maxIterations: 60 })
+  // Verify no pair remains overlapping
+  const checkStep = stepMagneticRepulsion(settled, keys, { dotSizeMap: { 'thread:t1': 44 }, strength: 0.5 })
+  assert.ok(checkStep.maxDelta < 1, `expected nodes cleanly separated (<1px rounding), got maxDelta=${checkStep.maxDelta}`)
+
+  // 2. Pinned dragged node stays fixed while neighbor slides away like same-pole magnets
+  const dragState = {
+    'thread:dragged': { x: 100, y: 100 },
+    'thread:neighbor': { x: 112, y: 100 },
+  }
+  const afterPush = stepMagneticRepulsion(dragState, ['thread:dragged', 'thread:neighbor'], {
+    pinnedKeys: new Set(['thread:dragged']),
+    strength: 0.5,
+  })
+  assert.deepEqual(afterPush.positions['thread:dragged'], { x: 100, y: 100 })
+  assert.ok(afterPush.positions['thread:neighbor'].x > 112)
+})
+
 test('graph dot sizing: strictly turn-dominated (10 tiny turns > 9 huge turns), text breaks ties within same turn', () => {
   const { computeGraphDotSize } = loadClientInternals()
   assert.equal(computeGraphDotSize(0, 0), 24)
@@ -592,6 +620,58 @@ test('graph state persistence: saves and restores per-workspace node positions, 
 
   const ws2 = readGraphWorkspaceState(storage, 'ws-2')
   assert.deepEqual(ws2.view, { x: 50, y: 60, scale: 0.75 })
+})
+
+test('graph favorites integration: links bookmarks to main, forked-main, and thread nodes; respects showFavorites toggle and persistence', () => {
+  const {
+    createThreadsStore,
+    readFavoritesFromStorage,
+    attachWorkspaceFavorites,
+    computeInitialGraphLayout,
+    readGraphWorkspaceState,
+    writeGraphWorkspaceState,
+  } = loadClientInternals()
+
+  const storage = createMemoryStorage()
+  storage.setItem('dsh:chat-favorites:v1', JSON.stringify({
+    version: 1,
+    items: [
+      { id: 'main-1::m1', sessionId: 'main-1', messageId: 'm1', snippet: 'Main reply summary', userPrompt: 'Main prompt', createdAt: 10 },
+      { id: 'side-1::m2', sessionId: 'side-1', messageId: 'm2', snippet: 'Thread reply summary', userPrompt: 'Thread prompt', createdAt: 20 },
+      { id: 'other-ws::m9', sessionId: 'other-ws', messageId: 'm9', snippet: 'Other ws', userPrompt: 'Ignored', createdAt: 30 },
+    ],
+  }))
+
+  const favs = readFavoritesFromStorage(storage)
+  assert.equal(favs.length, 3)
+
+  const store = createThreadsStore(storage)
+  store.add({
+    id: 'thr-1', rootSessionId: 'main-1', parentSessionId: 'main-1', parentThreadId: null,
+    anchorMessageId: 'm-anchor', anchorSeq: 5, threadSessionId: 'side-1', label: 'T1', colorIndex: 0, depth: 1, createdAt: 10,
+  })
+
+  const mains = [{ id: 'main-1', title: 'Main 1', isCurrent: true }]
+  const attached = attachWorkspaceFavorites(favs, mains, store.getSnapshot())
+  assert.equal(attached.length, 2)
+  const mainFav = attached.find(f => f.id === 'main-1::m1')
+  const thrFav = attached.find(f => f.id === 'side-1::m2')
+  assert.equal(mainFav.parentKind, 'main')
+  assert.equal(mainFav.parentKey, 'main:main-1')
+  assert.equal(thrFav.parentKind, 'thread')
+  assert.equal(thrFav.parentKey, 'thread:thr-1')
+  assert.equal(thrFav.rootSessionId, 'main-1')
+
+  const layoutShown = computeInitialGraphLayout(mains, store.getSnapshot(), new Set(['main-1']), attached, true)
+  assert.ok(layoutShown['fav:main-1::m1'])
+  assert.ok(layoutShown['fav:side-1::m2'])
+
+  const layoutHidden = computeInitialGraphLayout(mains, store.getSnapshot(), new Set(['main-1']), attached, false)
+  assert.equal(layoutHidden['fav:main-1::m1'], undefined)
+  assert.equal(layoutHidden['fav:side-1::m2'], undefined)
+
+  writeGraphWorkspaceState(storage, 'ws-1', { positions: {}, view: null, collapsedRoots: [], showFavorites: false })
+  assert.equal(readGraphWorkspaceState(storage, 'ws-1').showFavorites, false)
 })
 
 test('host handleGraphSummariesRequest: extracts main intro and thread first Q/A strictly after session/end-seed', async () => {
