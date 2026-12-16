@@ -555,7 +555,8 @@ export function extractMainSummary(events) {
 }
 
 export function extractSeedOriginTurn(events) {
-  if (!Array.isArray(events) || events.length === 0) return { originQuestion: '', originAnswer: '' }
+  const empty = { originQuestion: '', originAnswer: '', originMessageId: null, originSeq: null, originTurn: null }
+  if (!Array.isArray(events) || events.length === 0) return empty
   let seedIdx = -1
   for (let i = events.length - 1; i >= 0; i--) {
     if (events[i]?.type === 'session/end-seed' && events[i].data?.inherited === true) {
@@ -563,14 +564,21 @@ export function extractSeedOriginTurn(events) {
       break
     }
   }
-  if (seedIdx <= 0) return { originQuestion: '', originAnswer: '' }
+  if (seedIdx <= 0) return empty
   let originAnswer = ''
+  let originMessageId = null
+  let originSeq = null
+  let originTurn = null
   let answerIdx = seedIdx
   for (let j = seedIdx - 1; j >= 0; j--) {
     if (events[j]?.type === 'assistant/message') {
+      const msgId = getAssistantMessageId(events[j])
       const txt = extractAssistantText(events[j].data?.message?.content ?? events[j].data?.content)
-      if (txt.trim()) {
+      if (txt.trim() || msgId) {
         originAnswer = truncateText(txt, 520)
+        originMessageId = msgId
+        originSeq = typeof events[j].seq === 'number' ? events[j].seq : null
+        originTurn = typeof events[j].data?.turn === 'number' ? events[j].data.turn : null
         answerIdx = j
         break
       }
@@ -584,12 +592,13 @@ export function extractSeedOriginTurn(events) {
         const txt = extractAssistantText(events[k].data?.content)
         if (txt.trim()) {
           originQuestion = truncateText(txt, 320)
+          if (originSeq === null && typeof events[k].seq === 'number') originSeq = events[k].seq
           break
         }
       }
     }
   }
-  return { originQuestion, originAnswer }
+  return { originQuestion, originAnswer, originMessageId, originSeq, originTurn }
 }
 
 export function extractThreadFirstExchange(events) {
@@ -740,7 +749,7 @@ export async function handleGraphSummariesRequest(ctx, body = {}) {
   const observedById = new Map(observedMains.map(item => [item.id, item]))
   const forkLinks = detectMainForkLinks(observedMains).map((link) => {
     const childObs = observedById.get(link.childId)
-    const origin = childObs ? extractSeedOriginTurn(childObs.events) : { originQuestion: '', originAnswer: '' }
+    const origin = childObs ? extractSeedOriginTurn(childObs.events) : { originQuestion: '', originAnswer: '', originMessageId: null, originSeq: null, originTurn: null }
     return { ...link, ...origin }
   })
 

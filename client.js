@@ -1858,6 +1858,31 @@ window.__ModuleLoader__.load({
       return tailRow
     }
 
+    function findUserPromptElement(tailRow, turn) {
+      if (!tailRow) return null
+      let cursor = tailRow.previousElementSibling
+      let fallbackSteering = null
+      while (cursor) {
+        const kind = cursor.dataset?.chatFlowKind
+        const cursorTurn = cursor.dataset?.chatTurn
+        if (turn != null && cursorTurn !== undefined && Number(cursorTurn) !== Number(turn)) {
+          break
+        }
+        if (kind === 'user' && !cursor.hidden) return cursor
+        if (kind === 'steering' && !cursor.hidden && !fallbackSteering) fallbackSteering = cursor
+        cursor = cursor.previousElementSibling
+      }
+      if (fallbackSteering) return fallbackSteering
+      // Fallback: nearest preceding user/steering element regardless of turn attribute.
+      cursor = tailRow.previousElementSibling
+      while (cursor) {
+        const kind = cursor.dataset?.chatFlowKind
+        if ((kind === 'user' || kind === 'steering') && !cursor.hidden) return cursor
+        cursor = cursor.previousElementSibling
+      }
+      return null
+    }
+
     function findAnchorMarkerInDom(parentSessionId, anchorMessageId, parentThreadId, anchorTurn) {
       if (typeof document === 'undefined') return null
       const exactSelector = `[data-dsh-thread-session-id="${cssEscape(parentSessionId)}"][data-dsh-thread-message-id="${cssEscape(anchorMessageId)}"]`
@@ -2757,6 +2782,7 @@ window.__ModuleLoader__.load({
       storage,
       onJumpFromGraph,
       onJumpToFavoriteFromGraph,
+      onJumpFromGraphEdge,
       onOpenMainSession,
       t,
     }) {
@@ -3235,6 +3261,12 @@ window.__ModuleLoader__.load({
         setEdgeTipVisible(true)
       }, [clearEdgeTimers])
 
+      const closeEdgePreviewImmediately = useCallback(() => {
+        clearEdgeTimers()
+        setEdgeTipVisible(false)
+        setHoveredEdge(null)
+      }, [clearEdgeTimers])
+
       const highlightedKeys = useMemo(() => {
         if (hoveredThread) {
           const set = new Set([`main:${hoveredThread.thread.rootSessionId}`])
@@ -3672,6 +3704,12 @@ window.__ModuleLoader__.load({
                         answer: link.originAnswer || '',
                       }, midX, midY),
                       onMouseLeave: scheduleCloseEdgePreview,
+                      onPointerDown: e => e.stopPropagation(),
+                      onClick: (e) => {
+                        e.stopPropagation()
+                        closeEdgePreviewImmediately()
+                        onJumpFromGraphEdge({ kind: 'fork', ...link })
+                      },
                     }),
                     h('g', { opacity: arrowOpacity },
                       h('path', {
@@ -3751,6 +3789,12 @@ window.__ModuleLoader__.load({
                         answer: originAnswer,
                       }, midX, midY),
                       onMouseLeave: scheduleCloseEdgePreview,
+                      onPointerDown: e => e.stopPropagation(),
+                      onClick: (e) => {
+                        e.stopPropagation()
+                        closeEdgePreviewImmediately()
+                        onJumpFromGraphEdge({ kind: 'thread', thread: thr })
+                      },
                     }),
                   )
                 }),
@@ -3810,6 +3854,12 @@ window.__ModuleLoader__.load({
                         answer: fav.snippet || '',
                       }, midX, midY),
                       onMouseLeave: scheduleCloseEdgePreview,
+                      onPointerDown: e => e.stopPropagation(),
+                      onClick: (e) => {
+                        e.stopPropagation()
+                        closeEdgePreviewImmediately()
+                        onJumpFromGraphEdge({ kind: 'favorite', fav })
+                      },
                     }),
                   )
                 }),
@@ -3992,6 +4042,7 @@ window.__ModuleLoader__.load({
       graphTracker,
       onJumpFromGraph,
       onJumpToFavoriteFromGraph,
+      onJumpFromGraphEdge,
       onOpenMainSession,
       t,
     }) {
@@ -4067,6 +4118,7 @@ window.__ModuleLoader__.load({
         storage,
         onJumpFromGraph,
         onJumpToFavoriteFromGraph,
+        onJumpFromGraphEdge,
         onOpenMainSession,
         t,
       })
@@ -4727,7 +4779,7 @@ window.__ModuleLoader__.load({
         cleanupJumpHighlight = scrollAndHighlightAnchor(replyEl, palette.bright)
       }
 
-      const handleJumpToReplyInPlace = async (targetThread, containerPanelId, { independent = false } = {}) => {
+      const handleJumpToReplyInPlace = async (targetThread, containerPanelId, { independent = false, focusMode = 'bottom' } = {}) => {
         if (!targetThread) return
         const myToken = independent ? activeJumpToken : ++activeJumpToken
         const isCancelled = () => (!independent && myToken !== activeJumpToken)
@@ -4799,10 +4851,23 @@ window.__ModuleLoader__.load({
 
         const tailRow = markerEl.closest('[data-chat-flow-kind="turn-tail"]') || markerEl.closest('[data-turn-tail]') || markerEl
         const replyEl = findAssistantReplyElement(tailRow, targetThread.anchorTurn) || tailRow
-        const disposeHl = scrollAndHighlightAnchor(tailRow, palette.bright, {
-          alignTo: 'bottom',
-          extraHighlightEls: replyEl !== tailRow ? [replyEl] : [],
-        })
+        let disposeHl
+        if (focusMode === 'turn-top') {
+          const userEl = findUserPromptElement(tailRow, targetThread.anchorTurn)
+          const scrollTarget = userEl || replyEl
+          const extras = []
+          if (replyEl && replyEl !== scrollTarget) extras.push(replyEl)
+          if (tailRow && tailRow !== scrollTarget && tailRow !== replyEl) extras.push(tailRow)
+          disposeHl = scrollAndHighlightAnchor(scrollTarget, palette.bright, {
+            alignTo: 'top',
+            extraHighlightEls: extras,
+          })
+        } else {
+          disposeHl = scrollAndHighlightAnchor(tailRow, palette.bright, {
+            alignTo: 'bottom',
+            extraHighlightEls: replyEl !== tailRow ? [replyEl] : [],
+          })
+        }
         if (!independent) cleanupJumpHighlight = disposeHl
       }
 
@@ -4868,6 +4933,103 @@ window.__ModuleLoader__.load({
             colorIndex: 2,
             customColor: FAV_ACCENT,
           }, null)
+        }
+      }
+
+      /* Click on a Graph relationship line (all 4 edge types): jump directly to that turn's User Question (top-aligned) + highlight Q & A */
+      const handleJumpFromGraphEdge = async (edgePayload) => {
+        if (!edgePayload) return
+        const snap = threadsStore.getSnapshot()
+        const currentMain = ctx.get('uiSession')?.adapter?.current?.getSnapshot?.()?.key
+
+        if (edgePayload.kind === 'fork') {
+          const sourceMainId = edgePayload.parentId
+          if (!sourceMainId) return
+          if (currentMain !== sourceMainId) {
+            ctx.get('uiWorkspace')?.openSession?.(sourceMainId)
+            await sleep(60)
+          }
+          switchMainToChatTab()
+          await nextAnimationFrame()
+          const foundMain = findMainPanelContainer()
+          if (foundMain?.mainPanel && typeof foundMain.mainPanel.scrollTo === 'function') {
+            foundMain.mainPanel.scrollTo({ left: 0, behavior: 'smooth' })
+          }
+          if (edgePayload.originMessageId || edgePayload.originTurn != null) {
+            void handleJumpToReplyInPlace({
+              parentSessionId: sourceMainId,
+              anchorMessageId: edgePayload.originMessageId || '',
+              anchorSeq: edgePayload.originSeq,
+              anchorTurn: edgePayload.originTurn,
+              colorIndex: 5,
+              customColor: '#38BDF8',
+            }, null, { focusMode: 'turn-top' })
+          }
+          return
+        }
+
+        if (edgePayload.kind === 'thread') {
+          const thr = edgePayload.thread
+          if (!thr) return
+          const parentThread = thr.parentThreadId ? snap.byId.get(thr.parentThreadId) : null
+          if (currentMain !== thr.rootSessionId) {
+            ctx.get('uiWorkspace')?.openSession?.(thr.rootSessionId)
+            await sleep(60)
+          }
+          switchMainToChatTab()
+          await nextAnimationFrame()
+          if (parentThread) {
+            // Nested thread edge (ParentThread -> ChildThread): open ONLY ParentThread on right, scroll to originating Q&A inside ParentThread (do NOT open ChildThread).
+            openPanelsStore.openChain(thr.rootSessionId, [parentThread.id])
+            await sleep(90)
+            void handleJumpToReplyInPlace(thr, parentThread.id, { focusMode: 'turn-top' })
+          } else {
+            // Main -> Level-1 Thread edge: scroll Main to originating Q&A at top (do NOT open child thread panel).
+            const foundMain = findMainPanelContainer()
+            if (foundMain?.mainPanel && typeof foundMain.mainPanel.scrollTo === 'function') {
+              foundMain.mainPanel.scrollTo({ left: 0, behavior: 'smooth' })
+            }
+            void handleJumpToReplyInPlace(thr, null, { focusMode: 'turn-top' })
+          }
+          return
+        }
+
+        if (edgePayload.kind === 'favorite') {
+          const fav = edgePayload.fav
+          if (!fav) return
+          const targetRootId = fav.rootSessionId || fav.sessionId
+          if (currentMain !== targetRootId) {
+            ctx.get('uiWorkspace')?.openSession?.(targetRootId)
+            await sleep(60)
+          }
+          switchMainToChatTab()
+          await nextAnimationFrame()
+          if (fav.parentKind === 'thread' && fav.parentThread) {
+            const targetThread = fav.parentThread
+            openPanelsStore.openChain(targetRootId, [targetThread.id])
+            await sleep(90)
+            void handleJumpToReplyInPlace({
+              parentSessionId: targetThread.threadSessionId,
+              anchorMessageId: fav.messageId,
+              anchorSeq: fav.turnStartSeq ?? fav.messageSeq,
+              anchorTurn: fav.turn,
+              colorIndex: targetThread.colorIndex,
+              customColor: FAV_ACCENT,
+            }, targetThread.id, { focusMode: 'turn-top' })
+          } else {
+            const foundMain = findMainPanelContainer()
+            if (foundMain?.mainPanel && typeof foundMain.mainPanel.scrollTo === 'function') {
+              foundMain.mainPanel.scrollTo({ left: 0, behavior: 'smooth' })
+            }
+            void handleJumpToReplyInPlace({
+              parentSessionId: fav.sessionId,
+              anchorMessageId: fav.messageId,
+              anchorSeq: fav.turnStartSeq ?? fav.messageSeq,
+              anchorTurn: fav.turn,
+              colorIndex: 2,
+              customColor: FAV_ACCENT,
+            }, null, { focusMode: 'turn-top' })
+          }
         }
       }
 
@@ -4995,6 +5157,7 @@ window.__ModuleLoader__.load({
             graphTracker,
             onJumpFromGraph: handleJumpFromGraph,
             onJumpToFavoriteFromGraph: handleJumpToFavoriteFromGraph,
+            onJumpFromGraphEdge: handleJumpFromGraphEdge,
             onOpenMainSession: handleOpenMainSession,
           }),
         }, ThreadGraphView))

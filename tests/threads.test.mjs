@@ -720,6 +720,8 @@ test('host handleGraphSummariesRequest: extracts main intro and thread first Q/A
   assert.equal(res.payload.threads['side-1'].firstAnswer, 'Drag main cards with followers and dots freely.')
   assert.equal(res.payload.threads['side-1'].originQuestion, 'Old inherited prompt')
   assert.equal(res.payload.threads['side-1'].originAnswer, 'Old inherited answer')
+  assert.equal(res.payload.threads['side-1'].originMessageId, 'm1')
+  assert.equal(res.payload.threads['side-1'].originSeq, 2)
   assert.equal(res.payload.threads['side-1'].replyCount, 1)
   assert.ok(res.payload.threads['side-1'].charCount > 50)
   assert.equal(res.payload.threads['side-empty'].charCount, 0)
